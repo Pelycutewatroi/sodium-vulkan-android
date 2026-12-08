@@ -112,3 +112,10 @@ publishing {
 		// Add repositories to publish to here.
 	}
 }
+
+tasks.register('bridgeSelfCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'net.vulkanmod.sodium.bridge.BridgeSelfCheck'
+}
