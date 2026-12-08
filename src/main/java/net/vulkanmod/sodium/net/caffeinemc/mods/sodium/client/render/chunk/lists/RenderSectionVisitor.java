@@ -1,0 +1,7 @@
+package net.vulkanmod.sodium.client.render.chunk.lists;
+
+import net.vulkanmod.sodium.client.render.chunk.RenderSection;
+
+public interface RenderSectionVisitor {
+    void visit(RenderSection section);
+}

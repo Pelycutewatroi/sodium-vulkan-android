@@ -1,0 +1,18 @@
+package net.vulkanmod.sodium.client.render.chunk.compile.executor;
+
+import net.vulkanmod.sodium.client.render.chunk.compile.ChunkBuildContext;
+import net.vulkanmod.sodium.client.util.task.CancellationToken;
+
+public interface ChunkJob extends CancellationToken {
+    void execute(ChunkBuildContext context);
+
+    boolean isStarted();
+    
+    boolean isBlocking();
+
+    long getEstimatedSize();
+
+    long getEstimatedDuration();
+    
+    long getEstimatedUploadDuration();
+}
