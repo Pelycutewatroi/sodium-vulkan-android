@@ -91,7 +91,11 @@ public class BuildTask extends ChunkTask {
         }
 
         if (SodiumSectionCompiler.enabled()) {
-            return compileWithSodium(compileResult, visGraph, startBlockPos);
+            CompileResult sodiumResult = compileWithSodium(compileResult, visGraph, startBlockPos);
+            if (sodiumResult != null) {
+                return sodiumResult;
+            }
+            // Sodium failed for this section. Fall through to VulkanMod's own meshing below.
         }
 
         Vector3f pos = new Vector3f();
@@ -163,10 +167,23 @@ public class BuildTask extends ChunkTask {
     }
 
     /**
-     * Sodium meshing path. Visibility and block entities stay on VulkanMod's side. Terrain layers come
-     * from Sodium's pipeline through SodiumMeshBridge. Translucent sorting is not wired yet.
+     * Sodium meshing path. Terrain layers come from Sodium's pipeline through SodiumMeshBridge.
+     * Visibility and block entities stay on VulkanMod's side. Translucent sorting is not wired yet.
+     *
+     * Returns null, without touching compileResult or visGraph, when Sodium fails.
      */
     private CompileResult compileWithSodium(CompileResult compileResult, VisGraph visGraph, BlockPos startBlockPos) {
+        EnumMap<TerrainRenderType, UploadBuffer> layers;
+        try {
+            layers = SodiumSectionCompiler.compile(
+                    Minecraft.getInstance().level,
+                    section.xOffset() >> 4, section.yOffset() >> 4, section.zOffset() >> 4);
+        } catch (Throwable t) {
+            SodiumSectionCompiler.reset();
+            SodiumSectionCompiler.reportFailure(t);
+            return null;
+        }
+
         this.region.loadBlockStates();
 
         BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
@@ -190,12 +207,8 @@ public class BuildTask extends ChunkTask {
             }
         }
 
-        EnumMap<TerrainRenderType, UploadBuffer> layers = SodiumSectionCompiler.compile(
-                Minecraft.getInstance().level,
-                section.xOffset() >> 4, section.yOffset() >> 4, section.zOffset() >> 4);
-
         for (TerrainRenderType renderType : TerrainRenderType.VALUES) {
-            UploadBuffer upload = layers != null ? layers.get(renderType) : null;
+            UploadBuffer upload = layers.get(renderType);
             if (upload == null) {
                 upload = new UploadBuffer(0, new ByteBuffer[QuadFacing.COUNT]);
             }

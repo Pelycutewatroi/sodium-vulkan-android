@@ -22,14 +22,15 @@ import java.util.EnumMap;
 /**
  * Meshes one chunk section with Sodium's CPU pipeline and returns VulkanMod upload buffers.
  *
- * Opt-in: the path is used only when the game directory contains config/vulkanmod_sodium_mesh.
- * Without that file, VulkanMod's own meshing runs as before.
+ * On by default. Create config/vulkanmod_sodium_mesh_off in the game directory to opt out.
+ * If a build fails, that section falls back to VulkanMod's meshing.
  *
  * Known gaps: no translucent sorting yet (SortBehavior.OFF), and the level is read from the build
  * thread. Sodium normally snapshots the level on the main thread, so this can race.
  */
 public final class SodiumSectionCompiler {
-    private static final String FLAG_FILE = "config/vulkanmod_sodium_mesh";
+    /** Create this file in the game directory to turn Sodium meshing off. */
+    private static final String OPT_OUT_FILE = "config/vulkanmod_sodium_mesh_off";
 
     private static final ThreadLocal<BuildHolder> BUILD = new ThreadLocal<>();
 
@@ -51,22 +52,38 @@ public final class SodiumSectionCompiler {
     }
 
     public static boolean enabled() {
-        return new File(FLAG_FILE).exists();
+        return !new File(OPT_OUT_FILE).exists();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger FAILURES = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Logs the first few failures with stack traces, then stays quiet. */
+    public static void reportFailure(Throwable t) {
+        if (FAILURES.incrementAndGet() <= 5) {
+            System.err.println("[VulkanMod] Sodium meshing failed, using VulkanMod meshing for this section:");
+            t.printStackTrace();
+        }
+    }
+
+    /** Drops this thread's build context, e.g. after a failed build. */
+    public static void reset() {
+        BUILD.remove();
     }
 
     /**
-     * Returns null when there is nothing to mesh (no level, or an empty section).
+     * Returns an empty map when there is nothing to mesh (no level, or an empty section).
+     * Throws on failure so the caller can fall back to VulkanMod's own meshing.
      */
     public static EnumMap<TerrainRenderType, UploadBuffer> compile(ClientLevel level, int chunkX, int chunkY, int chunkZ) {
         if (level == null) {
-            return null;
+            return new EnumMap<>(TerrainRenderType.class);
         }
 
         ClonedChunkSectionCache cache = new ClonedChunkSectionCache(level);
         try {
             ChunkRenderContext renderContext = LevelSlice.prepare(level, SectionPos.of(chunkX, chunkY, chunkZ), cache);
             if (renderContext == null) {
-                return null;
+                return new EnumMap<>(TerrainRenderType.class);
             }
 
             RenderRegion region = new RenderRegion(
@@ -80,7 +97,7 @@ public final class SodiumSectionCompiler {
                     section, 0, new Vector3d(), renderContext, net.vulkanmod.sodium.client.render.chunk.translucent_sorting.SortBehavior.OFF, false);
             ChunkBuildOutput output = task.execute(buildContext, NEVER_CANCELLED);
             if (output == null) {
-                return null;
+                return new EnumMap<>(TerrainRenderType.class);
             }
 
             EnumMap<TerrainRenderType, UploadBuffer> uploads = SodiumMeshBridge.toUploads(output);
