@@ -10,6 +10,7 @@ import net.vulkanmod.sodium.client.render.chunk.compile.ChunkBuildOutput;
 import net.vulkanmod.sodium.client.render.chunk.compile.tasks.ChunkBuilderMeshingTask;
 import net.vulkanmod.sodium.client.render.chunk.region.RenderRegion;
 import net.vulkanmod.sodium.client.render.chunk.vertex.format.ChunkMeshFormats;
+import net.vulkanmod.sodium.client.util.task.CancellationToken;
 import net.vulkanmod.sodium.client.world.LevelSlice;
 import net.vulkanmod.sodium.client.world.cloned.ChunkRenderContext;
 import net.vulkanmod.sodium.client.world.cloned.ClonedChunkSectionCache;
@@ -31,6 +32,17 @@ public final class SodiumSectionCompiler {
     private static final String FLAG_FILE = "config/vulkanmod_sodium_mesh";
 
     private static final ThreadLocal<BuildHolder> BUILD = new ThreadLocal<>();
+
+    private static final CancellationToken NEVER_CANCELLED = new CancellationToken() {
+        @Override
+        public boolean isCancelled() {
+            return false;
+        }
+
+        @Override
+        public void setCancelled() {
+        }
+    };
 
     private SodiumSectionCompiler() {
     }
@@ -66,7 +78,7 @@ public final class SodiumSectionCompiler {
             ChunkBuildContext buildContext = contextFor(level);
             ChunkBuilderMeshingTask task = new ChunkBuilderMeshingTask(
                     section, 0, new Vector3d(), renderContext, net.vulkanmod.sodium.client.render.chunk.translucent_sorting.SortBehavior.OFF, false);
-            ChunkBuildOutput output = task.execute(buildContext, () -> false);
+            ChunkBuildOutput output = task.execute(buildContext, NEVER_CANCELLED);
             if (output == null) {
                 return null;
             }
