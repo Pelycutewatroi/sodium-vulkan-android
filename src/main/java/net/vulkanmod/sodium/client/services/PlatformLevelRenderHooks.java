@@ -15,7 +15,11 @@ import java.util.List;
 import java.util.function.Function;
 
 public interface PlatformLevelRenderHooks {
-    PlatformLevelRenderHooks INSTANCE = Services.load(PlatformLevelRenderHooks.class);
+    PlatformLevelRenderHooks INSTANCE = new PlatformLevelRenderHooks() {
+        @Override public void runChunkLayerEvents(RenderType renderLayer, Level level, LevelRenderer levelRenderer, Matrix4f modelMatrix, Matrix4f projectionMatrix, int ticks, Camera mainCamera, Frustum cullingFrustum) {}
+        @Override public List<?> retrieveChunkMeshAppenders(Level level, BlockPos origin) { return List.of(); }
+        @Override public void runChunkMeshAppenders(List<?> renderers, Function<ChunkSectionLayer, VertexConsumer> typeToConsumer, LevelSlice slice) {}
+    };
 
     static PlatformLevelRenderHooks getInstance() {
         return INSTANCE;

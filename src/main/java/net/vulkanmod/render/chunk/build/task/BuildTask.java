@@ -1,5 +1,11 @@
 package net.vulkanmod.render.chunk.build.task;
 
+import java.util.EnumMap;
+
+import java.nio.ByteBuffer;
+
+import net.vulkanmod.sodium.bridge.SodiumSectionCompiler;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
@@ -84,6 +90,10 @@ public class BuildTask extends ChunkTask {
             return compileResult;
         }
 
+        if (SodiumSectionCompiler.enabled()) {
+            return compileWithSodium(compileResult, visGraph, startBlockPos);
+        }
+
         Vector3f pos = new Vector3f();
         ThreadBuilderPack bufferBuilders = builderResources.builderPack;
         setupBufferBuilders(bufferBuilders);
@@ -145,6 +155,51 @@ public class BuildTask extends ChunkTask {
             compileResult.renderedLayers.put(renderType, uploadBuffer);
 
             builder.clear();
+        }
+
+        compileResult.visibilitySet = visGraph.resolve();
+        this.region = null;
+        return compileResult;
+    }
+
+    /**
+     * Sodium meshing path. Visibility and block entities stay on VulkanMod's side. Terrain layers come
+     * from Sodium's pipeline through SodiumMeshBridge. Translucent sorting is not wired yet.
+     */
+    private CompileResult compileWithSodium(CompileResult compileResult, VisGraph visGraph, BlockPos startBlockPos) {
+        this.region.loadBlockStates();
+
+        BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
+        for (int y = 0; y < 16; ++y) {
+            for (int z = 0; z < 16; ++z) {
+                for (int x = 0; x < 16; ++x) {
+                    blockPos.set(section.xOffset() + x, section.yOffset() + y, section.zOffset() + z);
+
+                    BlockState blockState = this.region.getBlockState(blockPos);
+                    if (blockState.isSolidRender()) {
+                        visGraph.setOpaque(blockPos);
+                    }
+
+                    if (blockState.hasBlockEntity()) {
+                        BlockEntity blockEntity = this.region.getBlockEntity(blockPos);
+                        if (blockEntity != null) {
+                            this.handleBlockEntity(compileResult, blockEntity);
+                        }
+                    }
+                }
+            }
+        }
+
+        EnumMap<TerrainRenderType, UploadBuffer> layers = SodiumSectionCompiler.compile(
+                Minecraft.getInstance().level,
+                section.xOffset() >> 4, section.yOffset() >> 4, section.zOffset() >> 4);
+
+        for (TerrainRenderType renderType : TerrainRenderType.VALUES) {
+            UploadBuffer upload = layers != null ? layers.get(renderType) : null;
+            if (upload == null) {
+                upload = new UploadBuffer(0, new ByteBuffer[QuadFacing.COUNT]);
+            }
+            compileResult.renderedLayers.put(renderType, upload);
         }
 
         compileResult.visibilitySet = visGraph.resolve();
