@@ -43,6 +43,19 @@ public class UploadBuffer {
         }
     }
 
+    /**
+     * Builds an upload from vertex data that is already converted to the per-facing layout.
+     * The buffers become owned by this UploadBuffer and are freed by release().
+     * Used by the Sodium mesh bridge; quads use the auto index buffer (4 vertices per quad).
+     */
+    public UploadBuffer(int indexCount, ByteBuffer[] vertexBuffers) {
+        this.indexCount = indexCount;
+        this.autoIndices = true;
+        this.indexOnly = false;
+        this.vertexBuffers = vertexBuffers;
+        this.indexBuffer = null;
+    }
+
     public int indexCount() {
         return indexCount;
     }
