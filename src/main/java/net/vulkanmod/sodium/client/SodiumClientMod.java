@@ -38,6 +38,11 @@ public class SodiumClientMod {
         }
     }
 
+    /** Like options(), but returns null before config is loaded. Use on paths that can run early. */
+    public static SodiumOptions optionsOrNull() {
+        return OPTIONS;
+    }
+
     public static SodiumOptions options() {
         if (OPTIONS == null) {
             throw new IllegalStateException("Config not yet available");

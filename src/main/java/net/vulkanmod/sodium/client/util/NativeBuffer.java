@@ -87,8 +87,9 @@ public class NativeBuffer {
     }
 
     private static StackTraceElement[] getStackTrace() {
-        return SodiumClientMod.options().advanced.enableMemoryTracing ? Thread.currentThread()
-                .getStackTrace() : null;
+        // Memory tracing is opt-in. Buffers can be allocated before the config exists, so never throw here.
+        var options = SodiumClientMod.optionsOrNull();
+        return options != null && options.advanced.enableMemoryTracing ? Thread.currentThread().getStackTrace() : null;
     }
 
     private static final int MAX_ALLOCATION_ATTEMPTS = 3;
