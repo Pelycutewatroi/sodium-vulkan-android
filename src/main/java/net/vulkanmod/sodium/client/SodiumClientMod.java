@@ -4,7 +4,6 @@ import net.vulkanmod.sodium.client.console.Console;
 import net.vulkanmod.sodium.client.console.message.MessageLevel;
 import net.vulkanmod.sodium.client.data.fingerprint.FingerprintMeasure;
 import net.vulkanmod.sodium.client.data.fingerprint.HashedFingerprint;
-import net.vulkanmod.sodium.client.gui.SodiumDebugEntry;
 import net.vulkanmod.sodium.client.gui.SodiumFpsPercentilesEntry;
 import net.vulkanmod.sodium.client.gui.SodiumOptions;
 import net.vulkanmod.sodium.client.services.PlatformRuntimeInformation;
@@ -26,8 +25,6 @@ public class SodiumClientMod {
 
     public static void onInitialization(String version) {
         var entries = DebugScreenEntriesAccessor.sodium$getEntries();
-        entries.put(SODIUM_DEBUG_ENTRY_FULL, new SodiumDebugEntry(true));
-        entries.put(SODIUM_DEBUG_ENTRY_REDUCED, new SodiumDebugEntry(false));
         entries.put(SODIUM_FPS_PERCENTILES, new SodiumFpsPercentilesEntry());
 
         MOD_VERSION = version;

@@ -1,5 +1,7 @@
 package net.vulkanmod.sodium.client.world.cloned;
 
+import net.vulkanmod.sodium.client.services.PlatformLevelAccess;
+
 import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceMaps;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;

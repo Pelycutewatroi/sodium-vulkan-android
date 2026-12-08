@@ -1,7 +1,20 @@
 package net.vulkanmod.sodium.client.render.chunk;
 
+import net.vulkanmod.sodium.client.model.quad.properties.ModelQuadFacing;
+import net.vulkanmod.sodium.client.util.BitwiseMath;
+import net.vulkanmod.sodium.client.util.UInt32;
+import net.vulkanmod.sodium.client.util.FogParameters;
+
 /** GL-free: only the pure visibility helper used by the meshing task. */
 public final class DefaultChunkRenderer {
+    private static final int MODEL_UNASSIGNED = ModelQuadFacing.UNASSIGNED.ordinal();
+    private static final int MODEL_POS_X      = ModelQuadFacing.POS_X.ordinal();
+    private static final int MODEL_POS_Y      = ModelQuadFacing.POS_Y.ordinal();
+    private static final int MODEL_POS_Z      = ModelQuadFacing.POS_Z.ordinal();
+    private static final int MODEL_NEG_X      = ModelQuadFacing.NEG_X.ordinal();
+    private static final int MODEL_NEG_Y      = ModelQuadFacing.NEG_Y.ordinal();
+    private static final int MODEL_NEG_Z      = ModelQuadFacing.NEG_Z.ordinal();
+
     private DefaultChunkRenderer() {
     }
 

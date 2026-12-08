@@ -1,7 +1,6 @@
 package net.vulkanmod.sodium.client.render.chunk.vertex.format.impl;
 
 import net.vulkanmod.sodium.api.util.ColorARGB;
-import net.vulkanmod.sodium.client.render.chunk.shader.ChunkShaderBindingPoints;
 import net.vulkanmod.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
 import net.vulkanmod.sodium.client.render.chunk.vertex.format.ChunkVertexType;
 import net.minecraft.util.Mth;

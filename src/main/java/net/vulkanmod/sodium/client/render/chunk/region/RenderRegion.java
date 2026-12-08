@@ -1,6 +1,7 @@
 package net.vulkanmod.sodium.client.render.chunk.region;
 
 import net.vulkanmod.sodium.client.render.chunk.RenderSection;
+import net.vulkanmod.sodium.client.render.chunk.lists.ChunkRenderList;
 import net.vulkanmod.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 
 /**
@@ -34,6 +35,7 @@ public class RenderRegion {
     private final int z;
     private final long creationTime;
     private final RenderSection[] sections = new RenderSection[REGION_SIZE];
+    private final ChunkRenderList renderList = new ChunkRenderList(this);
 
     public RenderRegion(int x, int y, int z) {
         this.x = x;
@@ -88,5 +90,13 @@ public class RenderRegion {
 
     public RenderSection[] getSections() {
         return this.sections;
+    }
+
+    public ChunkRenderList getRenderList() {
+        return this.renderList;
+    }
+
+    /** The original cleared cached GL draw batches. Nothing to clear here. */
+    public void clearAllCachedBatches() {
     }
 }
