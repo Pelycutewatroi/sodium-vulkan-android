@@ -1,0 +1,5 @@
+{
+  "vulkanmod.options.experimental": "Tối ưu thử nghiệm",
+  "vulkanmod.options.indexedMeshAllocator": "Bộ cấp phát mesh có chỉ mục",
+  "vulkanmod.options.indexedMeshAllocator.tooltip": "Giảm chi phí CPU khi tìm vùng nhớ trống trong buffer mesh bị phân mảnh. Giữ nguyên thứ tự cấp phát và hình học. Arena nhỏ dùng cách cũ. Khởi động lại game để áp dụng."
+}

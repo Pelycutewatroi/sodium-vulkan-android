@@ -58,5 +58,8 @@
 
   "vulkanmod.options.textureAnimations": "Texture Animations",
 
-  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings"
+  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings",
+  "vulkanmod.options.experimental": "Experimental Optimizations",
+  "vulkanmod.options.indexedMeshAllocator": "Indexed Mesh Allocator",
+  "vulkanmod.options.indexedMeshAllocator.tooltip": "Reduces CPU work when searching fragmented terrain mesh buffers. Preserves allocation order and geometry. Small arenas retain the original search. Restart the game to apply."
 }

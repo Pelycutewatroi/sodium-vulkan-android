@@ -366,6 +366,13 @@ public abstract class Options {
 
     public static OptionBlock[] getOptimizationOpts() {
         return new OptionBlock[]{
+                new OptionBlock(Component.translatable("vulkanmod.options.experimental").getString(), new Option<?>[]{
+                        new SwitchOption(Component.translatable("vulkanmod.options.indexedMeshAllocator"),
+                                v -> config.indexedMeshAllocator = v,
+                                () -> config.indexedMeshAllocator)
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.indexedMeshAllocator.tooltip"))
+                                .setImpact(PerformanceImpact.MEDIUM)
+                }),
                 new OptionBlock("", new Option<?>[]{
                         new CyclingOption<>(Component.translatable("vulkanmod.options.advCulling"),
                                 new Integer[]{1, 2, 3, 10},

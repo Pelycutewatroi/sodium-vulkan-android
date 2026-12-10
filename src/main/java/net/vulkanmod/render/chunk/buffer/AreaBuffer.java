@@ -23,6 +23,11 @@ public class AreaBuffer {
     private final Int2ReferenceOpenHashMap<Segment> usedSegments = new Int2ReferenceOpenHashMap<>();
 
     Segment first, last;
+    private final boolean indexed = Initializer.CONFIG.indexedMeshAllocator;
+    // Lazily allocated when a fragmented arena has enough segments to justify indexing.
+    private java.util.ArrayList<Segment> freeRanges;
+    private static final int INDEX_THRESHOLD = 256;
+    private static final int INDEX_DROP_THRESHOLD = 128;
 
     private Buffer buffer;
 
@@ -57,6 +62,7 @@ public class AreaBuffer {
             throw new RuntimeException("Unaligned buffer");
 
         Segment segment = findSegment(size);
+        if (freeRanges != null) removeFreeRange(segment);
 
         if (segment.size - size > 0) {
             Segment s1 = new Segment(segment.offset + size, segment.size - size);
@@ -70,6 +76,7 @@ public class AreaBuffer {
             segment.bindNext(s1);
 
             segment.size = size;
+            if (freeRanges != null) addFreeRange(s1);
         }
 
         segment.free = false;
@@ -113,6 +120,7 @@ public class AreaBuffer {
             throw new RuntimeException("Unaligned buffer");
 
         Segment segment = findSegment(size);
+        if (freeRanges != null) removeFreeRange(segment);
 
         if (segment.size - size > 0) {
             Segment s1 = new Segment(segment.offset + size, segment.size - size);
@@ -126,6 +134,7 @@ public class AreaBuffer {
             segment.bindNext(s1);
 
             segment.size = size;
+            if (freeRanges != null) addFreeRange(s1);
         }
 
         segment.free = false;
@@ -142,11 +151,33 @@ public class AreaBuffer {
     }
 
     public Segment findSegment(int size) {
+        if (indexed && size > 0 && (freeRanges != null || segments >= INDEX_THRESHOLD)) {
+            int remaining = this.size - this.used;
+            if (remaining < size) return this.reallocate(size);
+            if (last.isFree() && remaining == last.size)
+                return last;
+            if (freeRanges == null && segments >= INDEX_THRESHOLD) {
+                freeRanges = new java.util.ArrayList<>();
+                for (Segment entry = first; entry != null; entry = entry.next)
+                    if (entry.isFree()) addFreeRange(entry);
+            }
+            if (freeRanges != null) {
+                Segment best = null;
+                for (int i = 0, n = freeRanges.size(); i < n; i++) {
+                    Segment entry = freeRanges.get(i);
+                    if (entry.size == size) return entry;
+                    if (entry.size > size && (best == null || entry.size < best.size))
+                        best = entry;
+                }
+                return best == null ? this.reallocate(size) : best;
+            }
+        }
         Segment segment = null;
 
         Segment segment1 = this.first;
         while (segment1 != null) {
             if (segment1.isFree() && segment1.size >= size) {
+                if (indexed && segments >= INDEX_THRESHOLD && size > 0 && segment1.size == size) return segment1;
                 if (segment == null || segment1.size < segment.size)
                     segment = segment1;
             }
@@ -159,6 +190,29 @@ public class AreaBuffer {
         }
 
         return segment;
+    }
+
+    // Ordered by byte offset. No per-segment field or boxing; binary search and
+    // bulk reference moves for free/merge, early exact-fit for allocation.
+    private int freeRangePosition(int offset) {
+        int low = 0, high = freeRanges.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (freeRanges.get(mid).offset < offset) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    private void addFreeRange(Segment segment) {
+        freeRanges.add(freeRangePosition(segment.offset), segment);
+    }
+
+    private void removeFreeRange(Segment segment) {
+        int i = freeRangePosition(segment.offset);
+        if (i >= freeRanges.size() || freeRanges.get(i) != segment)
+            throw new IllegalStateException("Free range index out of sync");
+        freeRanges.remove(i);
     }
 
     public Segment reallocate(int uploadSize) {
@@ -195,8 +249,8 @@ public class AreaBuffer {
             segments++;
 
             last.bindNext(segment);
-
             last = segment;
+            if (freeRanges != null) addFreeRange(segment);
         }
 
         if (DEBUG)
@@ -206,6 +260,7 @@ public class AreaBuffer {
     }
 
     void moveUsedSegments(Buffer dst) {
+        freeRanges = null;
         int srcOffset, dstOffset, uploadSize;
         int usedCount = 0;
 
@@ -282,12 +337,19 @@ public class AreaBuffer {
 
         Segment next = segment.next;
         if (next != null && next.isFree()) {
+            if (freeRanges != null) removeFreeRange(next);
             mergeSegments(segment, next);
         }
 
         Segment prev = segment.prev;
         if (prev != null && prev.isFree()) {
+            if (freeRanges != null) removeFreeRange(prev);
             mergeSegments(prev, segment);
+            segment = prev;
+        }
+        if (freeRanges != null) {
+            if (segments < INDEX_DROP_THRESHOLD) freeRanges = null;
+            else addFreeRange(segment);
         }
     }
 
