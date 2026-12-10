@@ -113,15 +113,24 @@ public class RenderRegion implements BlockAndTintGetter {
 
     void loadSectionBlockStates(PalettedContainer<BlockState> container, BlockState[] blockStates,
                                 int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        // RenderRegionBuilder has already copied the container on the render thread.
+        // Read its snapshot data once, then decode into the same flat worker slice.
+        if (container != null) {
+            var data = container.data;
+            int localX = minX & 15, localY = minY & 15, localZ = minZ & 15;
+            PaletteCopy.copy(data.storage(), data.palette(), blockStates,
+                    getBlockIdx(minX - this.minX, minY - this.minY, minZ - this.minZ),
+                    localX, localY, localZ,
+                    localX + maxX - minX, localY + maxY - minY, localZ + maxZ - minZ);
+            return;
+        }
 
         for (int y = minY; y < maxY; ++y) {
             for (int z = minZ; z < maxZ; ++z) {
                 for (int x = minX; x < maxX; ++x) {
                     final int idx = getBlockIdx(x - this.minX, y - this.minY, z - this.minZ);
 
-                    blockStates[idx] = container != null ?
-                            container.get(x & 15, y & 15, z & 15)
-                            : Blocks.AIR.defaultBlockState();
+                    blockStates[idx] = AIR_BLOCK_STATE;
                 }
             }
         }

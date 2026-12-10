@@ -1,0 +1,6 @@
+2048,random,baseline=8208,hybrid=20608,extra=12400 bytes
+2048,ordered,baseline=8208,hybrid=8208,extra=0 bytes
+4096,random,baseline=16400,hybrid=36992,extra=20592 bytes
+4096,ordered,baseline=16400,hybrid=16400,extra=0 bytes
+8192,random,baseline=32784,hybrid=69760,extra=36976 bytes
+8192,ordered,baseline=32784,hybrid=32784,extra=0 bytes
