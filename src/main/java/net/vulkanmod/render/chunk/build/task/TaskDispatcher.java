@@ -21,7 +21,7 @@ public class TaskDispatcher {
     private volatile boolean stopThreads;
     private Thread[] threads;
     private BuilderResources[] resources;
-    private int idleThreads;
+    private volatile int idleThreads;
     private final Queue<ChunkTask> highPriorityTasks = Queues.newConcurrentLinkedQueue();
     private final Queue<ChunkTask> lowPriorityTasks = Queues.newConcurrentLinkedQueue();
 
@@ -73,21 +73,25 @@ public class TaskDispatcher {
         while (!this.stopThreads) {
             ChunkTask task = this.pollTask();
 
-            if (task == null)
+            if (task == null) {
                 synchronized (this) {
-                    try {
+                    // Recheck under the same monitor used by schedule/stopThreads.
+                    while (!this.stopThreads && (task = this.pollTask()) == null) {
                         this.idleThreads++;
-                        this.wait();
-                    } catch (InterruptedException e) {
-                        throw new RuntimeException(e);
+                        try {
+                            this.wait();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        } finally {
+                            this.idleThreads--;
+                        }
                     }
-                    this.idleThreads--;
                 }
-
-            if (task == null)
-                continue;
-
-            task.runTask(builderResources);
+            }
+            if (task != null) {
+                task.runTask(builderResources);
+            }
         }
     }
 
@@ -135,6 +139,17 @@ public class TaskDispatcher {
             }
         }
 
+    }
+
+    /** Only discard after joining every producer. */
+    public void discardCompileResults() {
+        if (!this.stopThreads) {
+            throw new IllegalStateException("Stop terrain workers before discarding results");
+        }
+        CompileResult result;
+        while ((result = this.compileResults.poll()) != null) {
+            result.renderedLayers.values().forEach(UploadBuffer::release);
+        }
     }
 
     public boolean updateSections() {
@@ -187,7 +202,8 @@ public class TaskDispatcher {
     }
 
     public boolean isIdle() {
-        return this.idleThreads == this.threads.length && this.compileResults.isEmpty();
+        return (this.stopThreads || this.threads == null || this.idleThreads == this.threads.length)
+                && this.compileResults.isEmpty();
     }
 
     public void clearBatchQueue() {

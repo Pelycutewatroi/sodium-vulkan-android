@@ -1,5 +1,7 @@
 {
   "vulkanmod.options.experimental": "Tối ưu thử nghiệm",
   "vulkanmod.options.indexedMeshAllocator": "Bộ cấp phát mesh có chỉ mục",
-  "vulkanmod.options.indexedMeshAllocator.tooltip": "Giảm chi phí CPU khi tìm vùng nhớ trống trong buffer mesh bị phân mảnh. Giữ nguyên thứ tự cấp phát và hình học. Arena nhỏ dùng cách cũ. Khởi động lại game để áp dụng."
+  "vulkanmod.options.indexedMeshAllocator.tooltip": "Giảm chi phí CPU khi tìm vùng nhớ trống trong buffer mesh bị phân mảnh. Giữ nguyên thứ tự cấp phát và hình học. Arena nhỏ dùng cách cũ. Nhấn Áp dụng để tự nạp lại địa hình, không cần khởi động lại game.",
+  "vulkanmod.options.compactTranslucentSort": "Sắp xếp mặt trong suốt gọn nhẹ",
+  "vulkanmod.options.compactTranslucentSort.tooltip": "Lưu tâm quad trong suốt bằng mảng gọn nhẹ và tái sử dụng bộ nhớ tạm có giới hạn của worker. Giữ nguyên thứ tự index. Nhấn Áp dụng để tự nạp lại địa hình, không cần khởi động lại game."
 }

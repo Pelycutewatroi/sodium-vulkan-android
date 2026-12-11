@@ -102,6 +102,8 @@ public class WorldRenderer {
 
     private SectionGraph sectionGraph;
     private boolean graphNeedsUpdate;
+    private boolean activeIndexedMeshAllocator;
+    private boolean activeCompactTranslucentSort;
 
     private final Set<BlockEntity> globalBlockEntities = Sets.newHashSet();
 
@@ -168,7 +170,11 @@ public class WorldRenderer {
 
         Vec3 camPos = camera.position();
         this.cameraPos.set(camPos.x(), camPos.y(), camPos.z());
-        if (this.minecraft.options.getEffectiveRenderDistance() != this.renderDistance) {
+        // Both experimental switches are committed by the normal Apply button.
+        // Rebuild a single terrain generation at the render-thread boundary.
+        if (this.minecraft.options.getEffectiveRenderDistance() != this.renderDistance
+                || this.activeIndexedMeshAllocator != Initializer.CONFIG.indexedMeshAllocator
+                || this.activeCompactTranslucentSort != Initializer.CONFIG.compactTranslucentSort) {
             this.allChanged();
         }
 
@@ -253,10 +259,13 @@ public class WorldRenderer {
 
     public void allChanged() {
         if (this.level != null) {
+            // Quiesce workers before freeing the old terrain generation. Otherwise
+            // a completed or queued job could retain/upload into a retired area.
+            this.taskDispatcher.stopThreads();
+            this.taskDispatcher.clearBatchQueue();
+            this.taskDispatcher.discardCompileResults();
             this.level.clearTintCaches();
-
             this.renderRegionCache.clear();
-            this.taskDispatcher.createThreads(Initializer.CONFIG.builderThreads);
 
             this.graphNeedsUpdate = true;
 
@@ -265,13 +274,19 @@ public class WorldRenderer {
                 this.sectionGrid.freeAllBuffers();
             }
 
-            this.taskDispatcher.clearBatchQueue();
             synchronized (this.globalBlockEntities) {
                 this.globalBlockEntities.clear();
             }
 
             this.sectionGrid = new SectionGrid(this.level, this.renderDistance);
             this.sectionGraph = new SectionGraph(this.level, this.sectionGrid, this.taskDispatcher);
+            this.taskDispatcher.createThreads(Initializer.CONFIG.builderThreads);
+            this.activeIndexedMeshAllocator = Initializer.CONFIG.indexedMeshAllocator;
+            this.activeCompactTranslucentSort = Initializer.CONFIG.compactTranslucentSort;
+            // Reposition from the actual camera, including spectator/freecam.
+            this.lastCameraSectionX = Integer.MIN_VALUE;
+            this.lastCameraSectionY = Integer.MIN_VALUE;
+            this.lastCameraSectionZ = Integer.MIN_VALUE;
 
             this.onAllChangedCallbacks.forEach(Runnable::run);
 
@@ -297,16 +312,17 @@ public class WorldRenderer {
         if (level != null) {
             this.allChanged();
         } else {
+            this.taskDispatcher.stopThreads();
+            this.taskDispatcher.clearBatchQueue();
+            this.taskDispatcher.discardCompileResults();
+            this.renderRegionCache.clear();
             if (this.sectionGrid != null) {
                 this.sectionGrid.freeAllBuffers();
                 this.sectionGrid = null;
             }
-
-            this.taskDispatcher.stopThreads();
-
+            this.sectionGraph = null;
             this.graphNeedsUpdate = true;
         }
-
     }
 
     public void addOnAllChangedCallback(Runnable runnable) {
@@ -539,7 +555,7 @@ public class WorldRenderer {
     }
 
     public int getVisibleSectionsCount() {
-        return this.sectionGraph.getSectionQueue().size();
+        return this.sectionGraph == null ? 0 : this.sectionGraph.getSectionQueue().size();
     }
 
     public void setSectionDirty(int x, int y, int z, boolean flag) {
@@ -563,7 +579,7 @@ public class WorldRenderer {
     }
 
     public short getLastFrame() {
-        return this.sectionGraph.getLastFrame();
+        return this.sectionGraph == null ? 0 : this.sectionGraph.getLastFrame();
     }
 
     public int getRenderDistance() {

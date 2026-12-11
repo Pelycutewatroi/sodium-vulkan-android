@@ -1,12 +1,19 @@
 package net.vulkanmod.render.vertex;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.vulkanmod.Initializer;
+import net.vulkanmod.render.util.QuadSortWorkspace;
 import net.vulkanmod.render.util.SortUtil;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryUtil;
 
 public class QuadSorter {
 
+    private static final int COMPACT_MIN_QUADS = 128;
+    // Latched at builder construction; Apply rebuilds the terrain workers.
+    private final boolean compactEnabled = Initializer.CONFIG != null && Initializer.CONFIG.compactTranslucentSort;
+    private CompactQuadSortState compactState;
+    private QuadSortWorkspace workspace;
     private Vector3f[] sortingPoints;
     private float sortX = Float.NaN;
     private float sortY = Float.NaN;
@@ -27,11 +34,12 @@ public class QuadSorter {
     }
 
     public SortState getSortState() {
-        return new SortState(this.vertexCount, this.sortingPoints, this.distances, this.sortingPointsIndices);
+        return new SortState(this.vertexCount, this.sortingPoints, this.distances, this.sortingPointsIndices, this.compactState);
     }
 
     public void restoreSortState(QuadSorter.SortState sortState) {
         this.vertexCount = sortState.vertexCount;
+        this.compactState = sortState.compactState;
         this.sortingPoints = sortState.sortingPoints;
         this.distances = sortState.distances;
         this.sortingPointsIndices = sortState.sortingPointsIndices;
@@ -42,6 +50,14 @@ public class QuadSorter {
     public void setupQuadSortingPoints(long bufferPtr, int vertexCount, VertexFormat format) {
         this.vertexCount = vertexCount;
         int pointCount = vertexCount / 4;
+        if (compactEnabled && pointCount >= COMPACT_MIN_QUADS) {
+            this.compactState = CompactQuadSortState.capture(bufferPtr, pointCount, format);
+            this.sortingPoints = null;
+            this.distances = null;
+            this.sortingPointsIndices = null;
+            return;
+        }
+        this.compactState = null;
         Vector3f[] sortingPoints = new Vector3f[pointCount];
 
         int vertexSize = format.getVertexSize();
@@ -91,66 +107,88 @@ public class QuadSorter {
     }
 
     public void putSortedQuadIndices(TerrainBufferBuilder bufferBuilder, VertexFormat.IndexType indexType) {
+        if (compactState != null) {
+            putCompactIndices(bufferBuilder.getPtr(), indexType);
+            return;
+        }
         float[] distances = this.distances;
         int[] sortingPointsIndices = this.sortingPointsIndices;
-
         for (int i = 0; i < this.sortingPoints.length; sortingPointsIndices[i] = i++) {
             float dx = this.sortingPoints[i].x() - this.sortX;
             float dy = this.sortingPoints[i].y() - this.sortY;
             float dz = this.sortingPoints[i].z() - this.sortZ;
             distances[i] = dx * dx + dy * dy + dz * dz;
         }
-
         SortUtil.mergeSort(sortingPointsIndices, distances);
-
-        long ptr = bufferBuilder.getPtr();
-
-        final int size = indexType.bytes;
-        final int stride = 4; // 4 vertices in a quad
-        for (int i = 0; i < sortingPointsIndices.length; ++i) {
-            final int quadIndex = sortingPointsIndices[i];
-            final int baseVertex = quadIndex * stride;
-
-            MemoryUtil.memPutInt(ptr + (size * 0L), baseVertex + 0);
-            MemoryUtil.memPutInt(ptr + (size * 1L), baseVertex + 1);
-            MemoryUtil.memPutInt(ptr + (size * 2L), baseVertex + 2);
-            MemoryUtil.memPutInt(ptr + (size * 3L), baseVertex + 2);
-            MemoryUtil.memPutInt(ptr + (size * 4L), baseVertex + 3);
-            MemoryUtil.memPutInt(ptr + (size * 5L), baseVertex + 0);
-
-            ptr += size * 6L;
-        }
+        writeIndices(bufferBuilder.getPtr(), indexType, sortingPointsIndices, sortingPointsIndices.length);
     }
 
     public void putSortedQuadIndices(TerrainBuilder bufferBuilder, VertexFormat.IndexType indexType) {
+        if (compactState != null) {
+            putCompactIndices(bufferBuilder.indexBufferPtr, indexType);
+            return;
+        }
         float[] distances = new float[this.sortingPoints.length];
         int[] sortingPoints = new int[this.sortingPoints.length];
-
         for (int i = 0; i < this.sortingPoints.length; sortingPoints[i] = i++) {
             float dx = this.sortingPoints[i].x() - this.sortX;
             float dy = this.sortingPoints[i].y() - this.sortY;
             float dz = this.sortingPoints[i].z() - this.sortZ;
             distances[i] = dx * dx + dy * dy + dz * dz;
         }
-
         SortUtil.mergeSort(sortingPoints, distances);
+        writeIndices(bufferBuilder.indexBufferPtr, indexType, sortingPoints, sortingPoints.length);
+    }
 
-        long ptr = bufferBuilder.indexBufferPtr;
+    private void putCompactIndices(long ptr, VertexFormat.IndexType indexType) {
+        // Representation is determined by the restored state, not the current config.
+        CompactQuadSortState compact = this.compactState;
+        int count = compact.count;
+        float[] d;
+        int[] order;
+        boolean reuse = count <= QuadSortWorkspace.MAX_CACHED_QUADS;
+        if (reuse) {
+            if (workspace == null) workspace = new QuadSortWorkspace();
+            workspace.prepare(count);
+            d = workspace.distances();
+            order = workspace.order();
+        } else {
+            d = new float[count];
+            order = new int[count];
+        }
+        compact.distances(sortX, sortY, sortZ, d, order);
+        if (reuse) workspace.sort(count);
+        else SortUtil.mergeSort(order, d);
+        writeIndices(ptr, indexType, order, count);
+    }
 
-        final int size = indexType.bytes;
-        final int stride = 4; // 4 vertices in a quad
-        for (int i = 0; i < sortingPoints.length; ++i) {
-            final int quadIndex = sortingPoints[i];
-            final int baseVertex = quadIndex * stride;
-
-            MemoryUtil.memPutInt(ptr + (size * 0L), baseVertex + 0);
-            MemoryUtil.memPutInt(ptr + (size * 1L), baseVertex + 1);
-            MemoryUtil.memPutInt(ptr + (size * 2L), baseVertex + 2);
-            MemoryUtil.memPutInt(ptr + (size * 3L), baseVertex + 2);
-            MemoryUtil.memPutInt(ptr + (size * 4L), baseVertex + 3);
-            MemoryUtil.memPutInt(ptr + (size * 5L), baseVertex + 0);
-
-            ptr += size * 6L;
+    private static void writeIndices(long ptr, VertexFormat.IndexType indexType, int[] order, int count) {
+        if (indexType.bytes == Short.BYTES) {
+            // The old overlapping int stores wrote two bytes past a tightly sized
+            // 16-bit index buffer. Only write the requested index width.
+            for (int i = 0; i < count; i++) {
+                int v = order[i] * 4;
+                MemoryUtil.memPutShort(ptr, (short) v);
+                MemoryUtil.memPutShort(ptr + 2, (short) (v + 1));
+                MemoryUtil.memPutShort(ptr + 4, (short) (v + 2));
+                MemoryUtil.memPutShort(ptr + 6, (short) (v + 2));
+                MemoryUtil.memPutShort(ptr + 8, (short) (v + 3));
+                MemoryUtil.memPutShort(ptr + 10, (short) v);
+                ptr += 12;
+            }
+        } else if (indexType.bytes == Integer.BYTES) {
+            for (int i = 0; i < count; i++) {
+                int v = order[i] * 4;
+                MemoryUtil.memPutInt(ptr, v);
+                MemoryUtil.memPutInt(ptr + 4, v + 1);
+                MemoryUtil.memPutInt(ptr + 8, v + 2);
+                MemoryUtil.memPutInt(ptr + 12, v + 2);
+                MemoryUtil.memPutInt(ptr + 16, v + 3);
+                MemoryUtil.memPutInt(ptr + 20, v);
+                ptr += 24;
+            }
+        } else {
+            throw new IllegalArgumentException("Unsupported index width: " + indexType.bytes);
         }
     }
 
@@ -171,8 +209,10 @@ public class QuadSorter {
         final Vector3f[] sortingPoints;
         final float[] distances;
         final int[] sortingPointsIndices;
+        private final CompactQuadSortState compactState;
 
-        SortState(int vertexCount, Vector3f[] sortingPoints, float[] distances, int[] sortingPointsIndices) {
+        SortState(int vertexCount, Vector3f[] sortingPoints, float[] distances, int[] sortingPointsIndices, CompactQuadSortState compactState) {
+            this.compactState = compactState;
             this.vertexCount = vertexCount;
             this.sortingPoints = sortingPoints;
             this.distances = distances;

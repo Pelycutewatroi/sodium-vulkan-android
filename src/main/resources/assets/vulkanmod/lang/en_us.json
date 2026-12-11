@@ -61,5 +61,7 @@
   "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings",
   "vulkanmod.options.experimental": "Experimental Optimizations",
   "vulkanmod.options.indexedMeshAllocator": "Indexed Mesh Allocator",
-  "vulkanmod.options.indexedMeshAllocator.tooltip": "Reduces CPU work when searching fragmented terrain mesh buffers. Preserves allocation order and geometry. Small arenas retain the original search. Restart the game to apply."
+  "vulkanmod.options.indexedMeshAllocator.tooltip": "Reduces CPU work when searching fragmented terrain mesh buffers. Preserves allocation order and geometry. Small arenas retain the original search. Apply reloads terrain automatically; no game restart needed.",
+  "vulkanmod.options.compactTranslucentSort": "Compact Translucent Sorting",
+  "vulkanmod.options.compactTranslucentSort.tooltip": "Stores translucent quad centers in compact arrays and reuses bounded worker scratch memory. Preserves the original index order. Apply reloads terrain automatically; no game restart needed."
 }

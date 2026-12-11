@@ -7,7 +7,7 @@ public class SortUtil {
 
     // ARM64 crossover measured against the original stable merge sort. Small or
     // largely monotone inputs stay on the existing algorithm.
-    private static final int SODIUM_RADIX_MIN_QUADS = 2048;
+    static final int SODIUM_RADIX_MIN_QUADS = 2048;
 
     public static void mergeSort(int[] a, float[] distances) {
         if (a.length >= SODIUM_RADIX_MIN_QUADS && a.length == distances.length
@@ -18,11 +18,15 @@ public class SortUtil {
     }
 
     private static boolean hasMixedOrder(float[] distances) {
+        return hasMixedOrder(distances, distances.length);
+    }
+
+    static boolean hasMixedOrder(float[] distances, int count) {
         // Inspect eight short windows and coarse comparisons. Merge sort exploits
         // ordered runs, so a radix pass is not worthwhile on mostly ordered data.
         int localUp = 0, localDown = 0;
         int coarseUp = 0, coarseDown = 0;
-        int stride = (distances.length - 9) / 8;
+        int stride = (count - 9) / 8;
         for (int block = 0; block < 8; block++) {
             int start = block * stride + stride / 2;
             for (int j = 0; j < 8; j++) {
@@ -32,7 +36,7 @@ public class SortUtil {
                 if (a > b) localDown++;
             }
         }
-        int step = (distances.length - 1) / 32;
+        int step = (count - 1) / 32;
         for (int i = 0; i < 32; i++) {
             float a = distances[i * step];
             float b = distances[(i + 1) * step];

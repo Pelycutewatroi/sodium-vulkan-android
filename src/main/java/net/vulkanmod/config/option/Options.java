@@ -371,6 +371,11 @@ public abstract class Options {
                                 v -> config.indexedMeshAllocator = v,
                                 () -> config.indexedMeshAllocator)
                                 .setTooltip(v -> Component.translatable("vulkanmod.options.indexedMeshAllocator.tooltip"))
+                                .setImpact(PerformanceImpact.MEDIUM),
+                        new SwitchOption(Component.translatable("vulkanmod.options.compactTranslucentSort"),
+                                v -> config.compactTranslucentSort = v,
+                                () -> config.compactTranslucentSort)
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.compactTranslucentSort.tooltip"))
                                 .setImpact(PerformanceImpact.MEDIUM)
                 }),
                 new OptionBlock("", new Option<?>[]{
