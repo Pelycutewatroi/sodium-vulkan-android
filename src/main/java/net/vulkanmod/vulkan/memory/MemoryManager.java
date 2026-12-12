@@ -202,12 +202,34 @@ public class MemoryManager {
         }
     }
 
+    /**
+     * Maps an allocation. The caller owns the returned pointer container and must
+     * free it with MemoryUtil.memFree after reading the mapped address. Freeing
+     * that container does not unmap or free the allocation it points to.
+     */
     public PointerBuffer Map(long allocation) {
         PointerBuffer data = MemoryUtil.memAllocPointer(1);
+        try {
+            int result = vmaMapMemory(ALLOCATOR, allocation, data);
+            if (result != VK_SUCCESS) {
+                throw new RuntimeException("Failed to map buffer memory: %s".formatted(VkResult.decode(result)));
+            }
+            return data;
+        } catch (RuntimeException | Error failure) {
+            try {
+                MemoryUtil.memFree(data);
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
 
-        vmaMapMemory(ALLOCATOR, allocation, data);
-
-        return data;
+    // Only for a newly created buffer that has never been submitted to the GPU.
+    public synchronized void freeBuffer(Buffer buffer) {
+        Buffer.BufferInfo bufferInfo = buffer.getBufferInfo();
+        checkBuffer(bufferInfo);
+        freeBuffer(bufferInfo);
     }
 
     public static void freeBuffer(long buffer, long allocation) {
@@ -237,6 +259,8 @@ public class MemoryManager {
     }
 
     public synchronized void addToFreeable(Buffer buffer) {
+        // Failed creation/resize leaves an empty buffer, with no handle to retire.
+        if (buffer.getId() == VK_NULL_HANDLE) return;
         Buffer.BufferInfo bufferInfo = buffer.getBufferInfo();
 
         checkBuffer(bufferInfo);

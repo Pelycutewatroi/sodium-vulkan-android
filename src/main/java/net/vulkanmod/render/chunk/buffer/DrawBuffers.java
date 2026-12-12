@@ -369,6 +369,12 @@ public class DrawBuffers {
         vkCmdDrawIndexedIndirect(Renderer.getCommandBuffer(), indirectBuffer.getId(), indirectBuffer.getOffset(), drawCount, CMD_STRIDE);
     }
 
+    private static volatile boolean directOpaqueRuns;
+
+    public static void setDirectOpaqueRuns(boolean enabled) {
+        directOpaqueRuns = enabled;
+    }
+
     public void buildDrawBatchesDirect(Vector3d cameraPos, StaticQueue<RenderSection> queue, TerrainRenderType terrainRenderType) {
         boolean isTranslucent = terrainRenderType == TerrainRenderType.TRANSLUCENT;
         boolean backFaceCulling = Initializer.CONFIG.backFaceCulling && !isTranslucent;
@@ -386,6 +392,14 @@ public class DrawBuffers {
                 sectionIndices[count] = section.inAreaIndex;
                 masks[count] = getMask(cameraPos, section);
                 count++;
+            }
+
+            if (directOpaqueRuns && QuadFacing.COUNT == 7 &&
+                    (terrainRenderType == TerrainRenderType.SOLID || terrainRenderType == TerrainRenderType.CUTOUT)) {
+                for (int j = 0; j < count; ++j) {
+                    drawOpaqueRuns(commandBuffer, drawParamsBasePtr + sectionIndices[j] * facingsStride, masks[j]);
+                }
+                return;
             }
 
             for (int j = 0; j < count; ++j) {
@@ -474,6 +488,42 @@ public class DrawBuffers {
         }
     }
 
+    private static void drawOpaqueRuns(VkCommandBuffer commandBuffer, long base, int visible) {
+        final long stride = DrawParametersBuffer.STRIDE;
+        final int c0 = DrawParametersBuffer.getIndexCount(base);
+        final int c1 = DrawParametersBuffer.getIndexCount(base + stride);
+        final int c2 = DrawParametersBuffer.getIndexCount(base + 2 * stride);
+        final int c3 = DrawParametersBuffer.getIndexCount(base + 3 * stride);
+        final int c4 = DrawParametersBuffer.getIndexCount(base + 4 * stride);
+        final int c5 = DrawParametersBuffer.getIndexCount(base + 5 * stride);
+        final int c6 = DrawParametersBuffer.getIndexCount(base + 6 * stride);
+
+        // Counts are nonnegative. The sign bit of -count marks a populated facing.
+        int occupied = (-c0 >>> 31) | ((-c1 >>> 31) << 1) | ((-c2 >>> 31) << 2)
+                | ((-c3 >>> 31) << 3) | ((-c4 >>> 31) << 4) | ((-c5 >>> 31) << 5) | ((-c6 >>> 31) << 6);
+        int pending = visible & occupied;
+        while (pending != 0) {
+            long ptr = base + Integer.numberOfTrailingZeros(pending) * stride;
+            int count;
+            if (visible == 0x7f) {
+                count = c0 + c1 + c2 + c3 + c4 + c5 + c6;
+                pending = 0;
+            } else {
+                // Adding first carries through the visible run up to the first hidden
+                // face. XOR also marks that boundary, which is absent from pending.
+                int first = Integer.lowestOneBit(pending);
+                int run = pending & (visible ^ (visible + first));
+                pending ^= run;
+                count = DrawParametersBuffer.getIndexCount(ptr);
+                for (int rest = run ^ first; rest != 0; rest &= rest - 1) {
+                    count += DrawParametersBuffer.getIndexCount(base + Integer.numberOfTrailingZeros(rest) * stride);
+                }
+            }
+            vkCmdDrawIndexed(commandBuffer, count, 1, DrawParametersBuffer.getFirstIndex(ptr),
+                    DrawParametersBuffer.getVertexOffset(ptr), DrawParametersBuffer.getBaseInstance(ptr));
+        }
+    }
+
     private int getMask(Vector3d camera, RenderSection section) {
         final int secX = section.xOffset;
         final int secY = section.yOffset;
@@ -528,6 +578,8 @@ public class DrawBuffers {
     public void free() {
         this.releaseBuffers();
 
+        // Persistent across area reuse, but owned by this terrain generation.
+        this.sectionDataBuffer.scheduleFree();
         DrawParametersBuffer.freeBuffer(this.drawParamsPtr);
     }
 

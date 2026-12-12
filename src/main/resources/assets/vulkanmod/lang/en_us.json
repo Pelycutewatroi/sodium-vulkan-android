@@ -63,5 +63,9 @@
   "vulkanmod.options.indexedMeshAllocator": "Indexed Mesh Allocator",
   "vulkanmod.options.indexedMeshAllocator.tooltip": "Reduces CPU work when searching fragmented terrain mesh buffers. Preserves allocation order and geometry. Small arenas retain the original search. Apply reloads terrain automatically; no game restart needed.",
   "vulkanmod.options.compactTranslucentSort": "Compact Translucent Sorting",
-  "vulkanmod.options.compactTranslucentSort.tooltip": "Stores translucent quad centers in compact arrays and reuses bounded worker scratch memory. Preserves the original index order. Apply reloads terrain automatically; no game restart needed."
+  "vulkanmod.options.compactTranslucentSort.tooltip": "Stores translucent quad centers in compact arrays and reuses bounded worker scratch memory. Preserves the original index order. Apply reloads terrain automatically; no game restart needed.",
+  "vulkanmod.options.directOpaqueRuns": "Opaque Draw Runs",
+  "vulkanmod.options.directOpaqueRuns.tooltip": "Reduces CPU work when grouping visible solid and cutout faces for direct drawing. Requires backface culling; indirect and translucent draws are unchanged. Applies on the next terrain frame without rebuilding chunks.",
+  "vulkanmod.options.lazyIndirectBuffers": "Release Idle Indirect Buffers",
+  "vulkanmod.options.lazyIndirectBuffers.tooltip": "Releases terrain indirect-command buffers while direct drawing is active. Applies from the next terrain frame; GPU-safe retirement may take several frames."
 }

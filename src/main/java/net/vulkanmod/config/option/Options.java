@@ -376,7 +376,17 @@ public abstract class Options {
                                 v -> config.compactTranslucentSort = v,
                                 () -> config.compactTranslucentSort)
                                 .setTooltip(v -> Component.translatable("vulkanmod.options.compactTranslucentSort.tooltip"))
-                                .setImpact(PerformanceImpact.MEDIUM)
+                                .setImpact(PerformanceImpact.MEDIUM),
+                        new SwitchOption(Component.translatable("vulkanmod.options.directOpaqueRuns"),
+                                v -> config.directOpaqueRuns = v,
+                                () -> config.directOpaqueRuns)
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.directOpaqueRuns.tooltip"))
+                                .setImpact(PerformanceImpact.LOW),
+                        new SwitchOption(Component.translatable("vulkanmod.options.lazyIndirectBuffers"),
+                                v -> config.lazyIndirectBuffers = v,
+                                () -> config.lazyIndirectBuffers)
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.lazyIndirectBuffers.tooltip"))
+                                .setImpact(PerformanceImpact.LOW)
                 }),
                 new OptionBlock("", new Option<?>[]{
                         new CyclingOption<>(Component.translatable("vulkanmod.options.advCulling"),

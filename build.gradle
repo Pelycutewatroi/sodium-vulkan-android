@@ -119,3 +119,43 @@ tasks.register('bridgeSelfCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'net.vulkanmod.sodium.bridge.BridgeSelfCheck'
 }
+
+// Run deterministic checks against the production source without launching Minecraft.
+tasks.register('directTerrainCheck', Exec) {
+    group = 'verification'
+    doFirst {
+        environment 'JAVA_HOME', System.getProperty('java.home')
+        environment 'LWJGL_CP', sourceSets.main.runtimeClasspath.asPath
+    }
+    commandLine 'python3', 'tools/direct-terrain/run.py', 'test'
+}
+tasks.register('frameIndirectCheck', Exec) {
+    group = 'verification'
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    commandLine 'sh', 'tools/lazy-indirect/check.sh'
+}
+tasks.register('optimizationCheck') {
+    group = 'verification'
+    dependsOn 'directTerrainCheck', 'frameIndirectCheck'
+}
+
+tasks.register('mappedBufferCheck', Exec) {
+    group = 'verification'
+    doFirst {
+        environment 'JAVA_HOME', System.getProperty('java.home')
+        environment 'LWJGL_CP', sourceSets.main.runtimeClasspath.asPath
+    }
+    commandLine 'sh', 'tools/mapped-buffer-check/check.sh'
+}
+tasks.named('optimizationCheck') {
+    dependsOn 'mappedBufferCheck'
+}
+
+tasks.register('sectionBufferCheck', Exec) {
+    group = 'verification'
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    commandLine 'sh', 'tools/section-buffer-check/check.sh'
+}
+tasks.named('optimizationCheck') {
+    dependsOn 'sectionBufferCheck'
+}
