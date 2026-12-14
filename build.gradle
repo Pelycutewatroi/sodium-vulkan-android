@@ -173,6 +173,22 @@ tasks.register('quadScratchCheck', JavaExec) {
     classpath = sourceSets.checks.runtimeClasspath
     mainClass = 'net.vulkanmod.render.vertex.QuadScratchCheck'
 }
+
+def compileQuadScratchBaseline = tasks.register('compileQuadScratchBaseline', JavaCompile) {
+    dependsOn 'classes'
+    source layout.buildDirectory.file('quad-scratch-baseline/src/net/vulkanmod/render/vertex/QuadSorter.java')
+    classpath = sourceSets.main.runtimeClasspath
+    destinationDirectory = layout.buildDirectory.dir('quad-scratch-baseline/classes')
+}
+
+tasks.register('quadScratchBaselineCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'checksClasses', compileQuadScratchBaseline
+    // The isolated JVM loads the exact baseline QuadSorter ahead of the candidate classes.
+    classpath = files(compileQuadScratchBaseline.flatMap { it.destinationDirectory }) + sourceSets.checks.runtimeClasspath
+    mainClass = 'net.vulkanmod.render.vertex.QuadScratchCheck'
+    args '--baseline'
+}
 tasks.named('optimizationCheck') {
     dependsOn 'quadScratchCheck'
 }

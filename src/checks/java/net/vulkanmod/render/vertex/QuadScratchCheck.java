@@ -16,6 +16,8 @@ public final class QuadScratchCheck {
     private static final byte GUARD = (byte) 0xa5;
 
     public static void main(String[] args) {
+        boolean baseline = args.length == 1 && args[0].equals("--baseline");
+        if (args.length != 0 && !baseline) throw new IllegalArgumentException("Expected --baseline or no arguments");
         PipelineManager.terrainVertexFormat = CustomVertexFormat.COMPRESSED_TERRAIN;
         int[] counts = {0, 1, 15, 16, 127, 128, 512, 2047, 2048, 4096, 17, 4097, 10922, 10923, 16385, 5};
         TerrainBuilder builder = new TerrainBuilder(400_000, new VertexBuilder.CompressedVertexBuilder());
@@ -33,7 +35,7 @@ public final class QuadScratchCheck {
                 }
             }
             System.out.printf("Quad scratch correctness: %d restored-state cases and one initial mesh build%n", cases);
-            verifyAllocation(builder);
+            verifyAllocation(builder, baseline);
         } finally {
             builder.free();
         }
@@ -117,7 +119,7 @@ public final class QuadScratchCheck {
         }
     }
 
-    private static void verifyAllocation(TerrainBuilder builder) {
+    private static void verifyAllocation(TerrainBuilder builder, boolean baseline) {
         ThreadMXBean mxBean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         mxBean.setThreadAllocatedMemoryEnabled(true);
         long thread = Thread.currentThread().threadId();
@@ -127,12 +129,14 @@ public final class QuadScratchCheck {
         long start = mxBean.getThreadAllocatedBytes(thread);
         runResorts(builder, state, iterations);
         long bytes = mxBean.getThreadAllocatedBytes(thread) - start;
-        long expectedMaximum = 256L * iterations;
-        if (bytes < 0 || bytes > expectedMaximum) {
-            throw new AssertionError("512-quad resort exceeds 256 byte/call budget: " + bytes);
+        if (baseline && bytes < 6144L * iterations) {
+            throw new AssertionError("Baseline allocation below three 512-element array payloads: " + bytes);
         }
-        System.out.printf("Quad scratch allocation: %.2f Java bytes per resort over %d calls (512 quads)%n",
-                (double) bytes / iterations, iterations);
+        if (!baseline && (bytes < 0 || bytes > 256L * iterations)) {
+            throw new AssertionError("Candidate exceeds 256 byte/call budget: " + bytes);
+        }
+        System.out.printf("Quad scratch allocation (%s): %.2f Java bytes per resort over %d calls (512 quads)%n",
+                baseline ? "afe5442" : "candidate", (double) bytes / iterations, iterations);
     }
 
     private static void runResorts(TerrainBuilder builder, QuadSorter.SortState state, int iterations) {
