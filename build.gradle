@@ -159,3 +159,20 @@ tasks.register('sectionBufferCheck', Exec) {
 tasks.named('optimizationCheck') {
     dependsOn 'sectionBufferCheck'
 }
+
+sourceSets {
+    checks {
+        compileClasspath += sourceSets.main.runtimeClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('quadScratchCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'checksClasses'
+    classpath = sourceSets.checks.runtimeClasspath
+    mainClass = 'net.vulkanmod.render.vertex.QuadScratchCheck'
+}
+tasks.named('optimizationCheck') {
+    dependsOn 'quadScratchCheck'
+}

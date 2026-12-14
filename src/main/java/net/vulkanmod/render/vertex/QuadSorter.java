@@ -128,16 +128,29 @@ public class QuadSorter {
             putCompactIndices(bufferBuilder.indexBufferPtr, indexType);
             return;
         }
-        float[] distances = new float[this.sortingPoints.length];
-        int[] sortingPoints = new int[this.sortingPoints.length];
-        for (int i = 0; i < this.sortingPoints.length; sortingPoints[i] = i++) {
+        int count = this.sortingPoints.length;
+        if (count == 0) return;
+        boolean reuse = count <= QuadSortWorkspace.MAX_CACHED_QUADS;
+        float[] distances;
+        int[] order;
+        if (reuse) {
+            if (workspace == null) workspace = new QuadSortWorkspace();
+            workspace.prepare(count);
+            distances = workspace.distances();
+            order = workspace.order();
+        } else {
+            distances = new float[count];
+            order = new int[count];
+        }
+        for (int i = 0; i < count; order[i] = i++) {
             float dx = this.sortingPoints[i].x() - this.sortX;
             float dy = this.sortingPoints[i].y() - this.sortY;
             float dz = this.sortingPoints[i].z() - this.sortZ;
             distances[i] = dx * dx + dy * dy + dz * dz;
         }
-        SortUtil.mergeSort(sortingPoints, distances);
-        writeIndices(bufferBuilder.indexBufferPtr, indexType, sortingPoints, sortingPoints.length);
+        if (reuse) workspace.sort(count);
+        else SortUtil.mergeSort(order, distances);
+        writeIndices(bufferBuilder.indexBufferPtr, indexType, order, count);
     }
 
     private void putCompactIndices(long ptr, VertexFormat.IndexType indexType) {
