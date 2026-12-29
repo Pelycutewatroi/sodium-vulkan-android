@@ -128,16 +128,21 @@ public class QuadSorter {
             putCompactIndices(bufferBuilder.indexBufferPtr, indexType);
             return;
         }
-        float[] distances = new float[this.sortingPoints.length];
-        int[] sortingPoints = new int[this.sortingPoints.length];
-        for (int i = 0; i < this.sortingPoints.length; sortingPoints[i] = i++) {
+        int count = this.sortingPoints.length;
+        if (workspace == null) workspace = new QuadSortWorkspace();
+        workspace.prepare(count);
+        float[] distances = workspace.distances();
+        int[] sortingPoints = workspace.order();
+        for (int i = 0; i < count; sortingPoints[i] = i++) {
             float dx = this.sortingPoints[i].x() - this.sortX;
             float dy = this.sortingPoints[i].y() - this.sortY;
             float dz = this.sortingPoints[i].z() - this.sortZ;
             distances[i] = dx * dx + dy * dy + dz * dz;
         }
-        SortUtil.mergeSort(sortingPoints, distances);
-        writeIndices(bufferBuilder.indexBufferPtr, indexType, sortingPoints, sortingPoints.length);
+        // Preserve the original stable Float.compare ordering while reusing the
+        // builder-owned scratch arrays across camera-driven resort operations.
+        SortUtil.mergeSort(sortingPoints, distances, 0, count, workspace.support(count));
+        writeIndices(bufferBuilder.indexBufferPtr, indexType, sortingPoints, count);
     }
 
     private void putCompactIndices(long ptr, VertexFormat.IndexType indexType) {

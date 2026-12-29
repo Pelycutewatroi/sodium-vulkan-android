@@ -25,6 +25,13 @@ public final class QuadSortWorkspace {
     public float[] distances() { return distances; }
     public int[] order() { return order; }
 
+    /** Returns merge-sort scratch with capacity for the prepared active range. */
+    public int[] support(int count) {
+        if (count < 0 || distances == null || count > distances.length) throw new IllegalArgumentException("active quad count");
+        if (support == null || support.length < count) support = new int[order.length];
+        return support;
+    }
+
     public void sort(int count) {
         if (count < 0 || distances == null || count > distances.length) throw new IllegalArgumentException("active quad count");
         if (count < 16) {
