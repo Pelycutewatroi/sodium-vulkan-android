@@ -1,0 +1,244 @@
+import java.lang.management.ManagementFactory;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.SplittableRandom;
+import java.util.function.Consumer;
+import org.lwjgl.system.MemoryUtil;
+
+public final class DirectCheck {
+    enum TerrainRenderType {
+        SOLID, CUTOUT, TRANSLUCENT, TRIPWIRE;
+        static final TerrainRenderType[] VALUES = values();
+    }
+    enum QuadFacing {
+        X_POS, Y_POS, Z_POS, X_NEG, Z_NEG, UNDEFINED, Y_NEG;
+        static final int COUNT = values().length;
+    }
+    static final int UNDEFINED_FACING_IDX = QuadFacing.UNDEFINED.ordinal();
+    static final class ChunkAreaManager { static final int AREA_SIZE = 512; }
+    static final class Initializer {
+        static final Initializer CONFIG = new Initializer();
+        boolean backFaceCulling = true;
+    }
+    static final class Vector3d { double x, y, z; }
+    static final class RenderSection { int xOffset, yOffset, zOffset, inAreaIndex, mask = -1; }
+    static final class VkCommandBuffer {
+        final int[] args = new int[512 * 7 * 5];
+        int length;
+        boolean record;
+        long checksum;
+    }
+    static final class Renderer {
+        static final VkCommandBuffer cmd = new VkCommandBuffer();
+        static VkCommandBuffer getCommandBuffer() { return cmd; }
+    }
+    static void vkCmdDrawIndexed(VkCommandBuffer cmd, int n, int instances, int start, int vertex, int base) {
+        if (cmd.record) {
+            cmd.args[cmd.length++] = n;
+            cmd.args[cmd.length++] = instances;
+            cmd.args[cmd.length++] = start;
+            cmd.args[cmd.length++] = vertex;
+            cmd.args[cmd.length++] = base;
+        }
+        cmd.checksum = 31 * cmd.checksum + n + instances + start + vertex + base;
+    }
+    // @StaticQueue
+    // @DrawParametersBuffer
+    static final long ptr = DrawParametersBuffer.allocateBuffer();
+    static class Area {
+        final long drawParamsPtr = ptr;
+        final int[] sectionIndices = new int[512], masks = new int[512];
+    }
+    static final class Baseline extends Area {
+        // @Baseline
+    }
+    static final class Candidate extends Area {
+        // @Candidate
+    }
+    static final Baseline a = new Baseline();
+    static final Candidate bc = new Candidate();
+    static final Vector3d camera = new Vector3d();
+    static final StaticQueue<RenderSection> queue = new StaticQueue<>(512);
+    static final VkCommandBuffer cmd = Renderer.cmd;
+
+    static void fill(TerrainRenderType layer, int idx, int occupied, SplittableRandom rng) {
+        int vertex = 70000 * idx;
+        for (int f = 0; f < 7; f++) {
+            long p = DrawParametersBuffer.getParamsPtr(ptr, idx, layer.ordinal(), f);
+            DrawParametersBuffer.resetParameters(p);
+            if ((occupied & (1 << f)) == 0) continue;
+            int quads = rng == null ? (occupied == 1 ? 16384 : 2 + f * 13) : rng.nextInt(1, 257);
+            DrawParametersBuffer.setIndexCount(p, 6 * quads);
+            DrawParametersBuffer.setVertexOffset(p, vertex);
+            // Distinct sentinels catch choosing the wrong face, even for equal counts.
+            DrawParametersBuffer.setFirstIndex(p, rng == null ? 11 * f + idx : 0);
+            DrawParametersBuffer.setBaseInstance(p, rng == null ? idx * 7 + f : idx);
+            vertex += quads * 4;
+        }
+    }
+    static final int[] expected = new int[cmd.args.length];
+    static void compare(TerrainRenderType layer, boolean checkDefault) {
+        cmd.length = 0;
+        a.buildDrawBatchesDirect(camera, queue, layer);
+        int length = cmd.length;
+        System.arraycopy(cmd.args, 0, expected, 0, length);
+        for (int variant = checkDefault ? 0 : 1; variant <= 2; variant++) {
+            if (variant != 0) Candidate.setDirectOpaqueRuns(variant == 2);
+            cmd.length = 0;
+            bc.buildDrawBatchesDirect(camera, queue, layer);
+            int mismatch = Arrays.mismatch(expected, 0, length, cmd.args, 0, cmd.length);
+            if (mismatch >= 0) throw new AssertionError(layer + " variant=" + variant + " arg=" + mismatch);
+        }
+    }
+    static final int[] seeds = {41381, 76309, 975121};
+    static final String[] shapes = {"mixed", "sparse", "full", "empty"};
+
+    static void trace(int seed, int rd, String shape) {
+        SplittableRandom positions = new SplittableRandom(seed + 997L * rd);
+        SplittableRandom rng = positions.split();
+        queue.clear();
+        // Sample 512 distinct positions in the RD square across eight vertical
+        // sections. This reproduces a mix of camera masks, not a world capture.
+        int side = 2 * rd + 1;
+        int[] positionsByIndex = new int[side * side * 8];
+        Arrays.setAll(positionsByIndex, i -> i);
+        for (int i = 0; i < 512; i++) {
+            int selected = positions.nextInt(i, positionsByIndex.length);
+            int pos = positionsByIndex[selected];
+            positionsByIndex[selected] = positionsByIndex[i];
+            RenderSection s = new RenderSection();
+            s.inAreaIndex = i;
+            s.xOffset = 16 * (pos % side - rd);
+            s.yOffset = 16 * (pos / (side * side) - 4);
+            s.zOffset = 16 * (pos / side % side - rd);
+            int occupied = switch (shape) {
+                case "mixed" -> rng.nextInt(128);
+                case "sparse" -> 1 << rng.nextInt(7);
+                case "full" -> 127;
+                case "empty" -> 0;
+                default -> throw new AssertionError();
+            };
+            fill(TerrainRenderType.CUTOUT, i, occupied, rng);
+            queue.add(s);
+        }
+    }
+
+    static void tests() {
+        cmd.record = true;
+        if (Candidate.directOpaqueRuns) throw new AssertionError("default enabled");
+        compare(TerrainRenderType.SOLID, true);
+        RenderSection s = new RenderSection();
+        queue.add(s);
+        s.inAreaIndex = 511;
+        for (TerrainRenderType layer : new TerrainRenderType[]{TerrainRenderType.SOLID, TerrainRenderType.CUTOUT}) {
+            for (int occupancy = 0; occupancy < 128; occupancy++) {
+                fill(layer, s.inAreaIndex, occupancy, null);
+                for (int mask = 0; mask < 128; mask++) {
+                    s.mask = mask;
+                    try {
+                        compare(layer, false);
+                    } catch (AssertionError e) {
+                        throw new AssertionError("occupied=" + occupancy + " mask=" + mask, e);
+                    }
+                }
+            }
+        }
+        trace(41381, 8, "mixed");
+        for (TerrainRenderType layer : TerrainRenderType.VALUES) {
+            for (int i = 0; i < 512; i++) fill(layer, i, (i * 73) & 127, null);
+            for (boolean cull : new boolean[]{false, true}) {
+                Initializer.CONFIG.backFaceCulling = cull;
+                for (double edge : new double[]{-0.01, 0, 15.99, 16, 16.01}) {
+                    camera.x = camera.y = camera.z = edge;
+                    compare(layer, false);
+                }
+            }
+        }
+        System.out.println("Matched A/B/C for 2 x 128 x 128 masks, empty queue, full queue, layers and culling");
+    }
+
+    static final com.sun.management.ThreadMXBean bean =
+            (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+    static volatile long sink;
+    static final int REPS = 16;
+    static void batch(char mode) {
+        if (mode == 'A') {
+            for (int i = 0; i < REPS; i++) a.buildDrawBatchesDirect(camera, queue, TerrainRenderType.CUTOUT);
+        } else {
+            for (int i = 0; i < REPS; i++) bc.buildDrawBatchesDirect(camera, queue, TerrainRenderType.CUTOUT);
+        }
+        sink = cmd.checksum;
+    }
+    static double median(double[] samples) {
+        double[] sorted = samples.clone();
+        Arrays.sort(sorted);
+        int mid = sorted.length / 2;
+        return (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+    static double percentile(double[] samples,double p) {
+        double[] sorted = samples.clone();
+        Arrays.sort(sorted);
+        return sorted[(int) Math.ceil(sorted.length * p) - 1];
+    }
+    static void bench() {
+        if (!bean.isCurrentThreadCpuTimeSupported() || !bean.isThreadAllocatedMemorySupported())
+            throw new IllegalStateException("Thread counters unavailable");
+        bean.setThreadCpuTimeEnabled(true);
+        bean.setThreadAllocatedMemoryEnabled(true);
+        String[] orders = {"ABC", "CBA", "BCA", "ACB", "CAB", "BAC"};
+        // Exercise every path before collecting samples, not just the first workload.
+        for (int seed : seeds) for (int rd : new int[]{5, 8}) for (String shape : shapes) {
+            trace(seed, rd, shape);
+            for (int i=0; i<36; i++) for (char mode : orders[i % orders.length].toCharArray()) {
+                Candidate.setDirectOpaqueRuns(mode == 'C');
+                cmd.checksum = 0;
+                batch(mode);
+            }
+        }
+        int pairs = 30;
+        double[][] cpu = new double[3][pairs], alloc = new double[3][pairs];
+        double units = 512.0 * REPS;
+        System.out.println("seed,rd,shape,mode,median_ns,p95_ns,p99_ns,median_bytes,gain_vs_A_pct,wins_vs_A,pairs");
+        for (int seed : seeds) for (int rd : new int[]{5, 8}) for (String shape : shapes) {
+            trace(seed, rd, shape);
+            for (int pair = -12; pair < pairs; pair++) {
+                String order = orders[Math.floorMod(pair, orders.length)];
+                long reference = 0;
+                for (int j = 0; j < 3; j++) {
+                    char mode = order.charAt(j);
+                    int k = mode - 'A';
+                    Candidate.setDirectOpaqueRuns(mode == 'C');
+                    cmd.checksum = 0;
+                    long b0 = bean.getCurrentThreadAllocatedBytes();
+                    long t0 = bean.getCurrentThreadCpuTime();
+                    batch(mode);
+                    long ns = bean.getCurrentThreadCpuTime() - t0;
+                    long bytes = bean.getCurrentThreadAllocatedBytes() - b0;
+                    if (j == 0) reference = sink;
+                    if (reference != sink) throw new AssertionError("Different draw checksum");
+                    if (pair >= 0) {
+                        cpu[k][pair] = ns / units;
+                        alloc[k][pair] = bytes / units;
+                    }
+                }
+            }
+            double baseline = median(cpu[0]);
+            for (int k = 0; k < 3; k++) {
+                int wins = 0;
+                for (int i = 0; i < pairs; i++) if (cpu[k][i] < cpu[0][i]) wins++;
+                System.out.printf(Locale.ROOT, "%d,%d,%s,%c,%.3f,%.3f,%.3f,%.5f,%.2f,%d,%d%n",
+                        seed, rd, shape, 'A' + k, median(cpu[k]), percentile(cpu[k],.95), percentile(cpu[k],.99), median(alloc[k]),
+                        100 * (1 - median(cpu[k]) / baseline), wins, pairs);
+            }
+        }
+    }
+    public static void main(String[] args) {
+        try {
+            if (args[0].equals("test")) tests();
+            else bench();
+        } finally {
+            DrawParametersBuffer.freeBuffer(ptr);
+        }
+    }
+}
