@@ -101,6 +101,16 @@ layout (location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, TexelSize) : sampleNearest(Sampler0, texCoord0, TexelSize)) * vertexColor;
+    // Match both zero cases of linear_fog_value before evaluating either fog ramp.
+    // Keep sampling above this branch so derivatives see the original invocation group.
+    if (fadeFactor == 1.0 && sphericalVertexDistance <= FogEnvironmentalStart
+            && cylindricalVertexDistance <= FogRenderDistanceStart) {
+        if (color.a < AlphaCutout) {
+            discard;
+        }
+        fragColor = color;
+        return;
+    }
     color = mix(FogColor * vec4(1, 1, 1, color.a), color, fadeFactor);
     if (color.a < AlphaCutout) {
         discard;
