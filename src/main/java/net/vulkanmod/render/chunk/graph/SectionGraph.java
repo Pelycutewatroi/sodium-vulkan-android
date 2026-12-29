@@ -197,6 +197,7 @@ public class SectionGraph {
     }
 
     private void scheduleRebuilds() {
+        if (taskDispatcher.isAdaptive()) { scheduleDeferredRebuilds(); return; }
         for (int i = 0; i < this.rebuildQueue.size(); i++) {
             RenderSection section = this.rebuildQueue.get(i);
 
@@ -205,6 +206,21 @@ public class SectionGraph {
             section.setNotDirty();
         }
         this.rebuildQueue.clear();
+    }
+
+    /** Reuse the remaining visible dirty queue on frames without graph traversal. */
+    public void scheduleDeferredRebuilds() {
+        if (!taskDispatcher.isAdaptive() || !rebuildQueue.hasNext()) return;
+        int count = taskDispatcher.admissionCount();
+        long deadline = System.nanoTime() + taskDispatcher.snapshotBudgetNanos();
+        for (int i = 0; i < count && rebuildQueue.hasNext() && taskDispatcher.canAdmitBuild()
+                && (i == 0 || System.nanoTime() < deadline); i++) {
+            RenderSection section = rebuildQueue.poll();
+            if (!section.isDirty()) continue;
+            section.rebuildChunkAsync(taskDispatcher, renderRegionCache, WorldRenderer.getCameraPos());
+            section.setNotDirty();
+        }
+        if (!rebuildQueue.hasNext()) rebuildQueue.clear();
     }
 
     private boolean notInFrustum(RenderSection renderSection) {

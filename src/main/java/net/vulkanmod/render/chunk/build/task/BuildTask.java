@@ -63,7 +63,7 @@ public class BuildTask extends ChunkTask {
             return Result.CANCELLED;
         }
 
-        taskDispatcher.scheduleSectionUpdate(compileResult);
+        taskDispatcher.scheduleSectionUpdate(compileResult, this);
 
         float buildTime = (System.nanoTime() - startTime) * 0.000001f;
         if (BENCH) {
@@ -76,7 +76,10 @@ public class BuildTask extends ChunkTask {
     private CompileResult compile(float camX, float camY, float camZ, BuilderResources builderResources) {
         CompileResult compileResult = new CompileResult(this.section, true);
 
-        BlockPos startBlockPos = new BlockPos(section.xOffset(), section.yOffset(), section.zOffset()).immutable();
+        int sx = adaptive ? originX : section.xOffset();
+        int sy = adaptive ? originY : section.yOffset();
+        int sz = adaptive ? originZ : section.zOffset();
+        BlockPos startBlockPos = new BlockPos(sx, sy, sz).immutable();
         VisGraph visGraph = new VisGraph();
 
         if (this.region == null) {
@@ -91,7 +94,8 @@ public class BuildTask extends ChunkTask {
         this.region.loadBlockStates();
         this.region.initTintCache(builderResources.tintCache);
 
-        builderResources.update(this.region, this.section);
+        if (adaptive) builderResources.update(this.region, sx, sy, sz);
+        else builderResources.update(this.region, this.section);
 
         BlockRenderer blockRenderer = builderResources.blockRenderer;
 
@@ -102,7 +106,8 @@ public class BuildTask extends ChunkTask {
         for (int y = 0; y < 16; ++y) {
             for (int z = 0; z < 16; ++z) {
                 for (int x = 0; x < 16; ++x) {
-                    blockPos.set(section.xOffset() + x, section.yOffset() + y, section.zOffset() + z);
+                    if (adaptive) blockPos.set(sx + x, sy + y, sz + z);
+                    else blockPos.set(section.xOffset() + x, section.yOffset() + y, section.zOffset() + z);
 
                     BlockState blockState = this.region.getBlockState(blockPos);
                     if (blockState.isSolidRender()) {

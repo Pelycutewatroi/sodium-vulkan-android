@@ -47,10 +47,13 @@ public class BuilderResources {
     }
 
     public void update(RenderRegion region, RenderSection renderSection) {
+        this.update(region, renderSection.xOffset(), renderSection.yOffset(), renderSection.zOffset());
+    }
+
+    public void update(RenderRegion region, int x, int y, int z) {
         this.region = region;
         this.blockRenderer.prepareForWorld(region, true);
-
-        this.lightDataCache.reset(region, renderSection.xOffset(), renderSection.yOffset(), renderSection.zOffset());
+        this.lightDataCache.reset(region, x, y, z);
     }
 
     public void free() {

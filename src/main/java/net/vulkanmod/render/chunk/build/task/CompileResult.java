@@ -15,6 +15,9 @@ import java.util.List;
 public class CompileResult {
     public final RenderSection renderSection;
     public final boolean fullUpdate;
+    public ChunkTask originTask;
+    public CompiledSection sortSource;
+    public void releaseBuffers() { renderedLayers.values().forEach(UploadBuffer::release); }
 
     final List<BlockEntity> globalBlockEntities = new ArrayList<>();
     final List<BlockEntity> blockEntities = new ArrayList<>();

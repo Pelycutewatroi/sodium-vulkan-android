@@ -58,5 +58,8 @@
 
   "vulkanmod.options.textureAnimations": "Texture Animations",
 
-  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings"
+  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings",
+  "vulkanmod.options.experimental": "Experimental Optimizations",
+  "vulkanmod.options.thermalAwareChunkScheduler": "Thermal-aware Chunk Scheduler",
+  "vulkanmod.options.thermalAwareChunkScheduler.tooltip": "Experimental chunk workload budgeting. Android thermal status only when NDK probe works; otherwise frame-time fallback. Restart required. May increase chunk loading latency. Not validated on Mali."
 }

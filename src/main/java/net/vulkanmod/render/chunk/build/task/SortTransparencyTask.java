@@ -11,9 +11,11 @@ import net.vulkanmod.render.vertex.TerrainRenderType;
 import org.joml.Vector3d;
 
 public class SortTransparencyTask extends ChunkTask {
+    private final CompiledSection source;
 
     public SortTransparencyTask(RenderSection renderSection, Vector3d cameraPos) {
         super(renderSection, cameraPos);
+        this.source = adaptive ? renderSection.getCompiledSection() : null;
     }
 
     public String name() {
@@ -27,12 +29,12 @@ public class SortTransparencyTask extends ChunkTask {
             return Result.CANCELLED;
         }
 
-        Vector3d cameraPos = WorldRenderer.getCameraPos();
+        Vector3d cameraPos = adaptive ? this.cameraPos : WorldRenderer.getCameraPos();
         float x = (float) cameraPos.x;
         float y = (float) cameraPos.y;
         float z = (float) cameraPos.z;
 
-        CompiledSection compiledSection = this.section.getCompiledSection();
+        CompiledSection compiledSection = adaptive ? source : this.section.getCompiledSection();
         QuadSorter.SortState transparencyState = compiledSection.transparencyState;
 
         if (transparencyState == null) {
@@ -43,7 +45,8 @@ public class SortTransparencyTask extends ChunkTask {
         bufferBuilder.begin();
         bufferBuilder.restoreSortState(transparencyState);
 
-        bufferBuilder.setupQuadSorting(x - (float) this.section.xOffset(), y - (float) this.section.yOffset(), z - (float) this.section.zOffset());
+        bufferBuilder.setupQuadSorting(x - (float)(adaptive ? originX : section.xOffset()),
+                y - (float)(adaptive ? originY : section.yOffset()), z - (float)(adaptive ? originZ : section.zOffset()));
         TerrainBuilder.DrawState drawState = bufferBuilder.endDrawing();
 
         CompileResult compileResult = new CompileResult(this.section, false);
@@ -57,7 +60,8 @@ public class SortTransparencyTask extends ChunkTask {
             return Result.CANCELLED;
         }
 
-        taskDispatcher.scheduleSectionUpdate(compileResult);
+        if (adaptive) compileResult.sortSource = compiledSection;
+        taskDispatcher.scheduleSectionUpdate(compileResult, this);
         return Result.SUCCESSFUL;
     }
 }

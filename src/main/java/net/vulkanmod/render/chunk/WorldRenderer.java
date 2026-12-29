@@ -217,6 +217,8 @@ public class WorldRenderer {
                 this.lastCamRotY = camera.yRot();
 
                 this.sectionGraph.update(camera, frustum, spectator);
+            } else if (this.taskDispatcher.isAdaptive()) {
+                this.sectionGraph.scheduleDeferredRebuilds();
             }
         }
 
@@ -297,6 +299,7 @@ public class WorldRenderer {
         if (level != null) {
             this.allChanged();
         } else {
+            if (this.taskDispatcher.isAdaptive()) this.taskDispatcher.stopThreads();
             if (this.sectionGrid != null) {
                 this.sectionGrid.freeAllBuffers();
                 this.sectionGrid = null;

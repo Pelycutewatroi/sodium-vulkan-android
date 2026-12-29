@@ -1,0 +1,5 @@
+{
+  "vulkanmod.options.experimental": "Tối ưu thử nghiệm",
+  "vulkanmod.options.thermalAwareChunkScheduler": "Điều phối chunk theo nhiệt độ",
+  "vulkanmod.options.thermalAwareChunkScheduler.tooltip": "Thử nghiệm điều phối workload chunk. Chỉ dùng trạng thái nhiệt khi gọi NDK thành công; nếu không dùng frametime. Cần khởi động lại game. Có thể tăng độ trễ tải chunk. Chưa xác minh trên Mali."
+}

@@ -22,12 +22,19 @@ public abstract class ChunkTask {
 
     protected final RenderSection section;
     protected final Vector3d cameraPos;
+    protected final boolean adaptive;
+    protected final int originX, originY, originZ;
+    public boolean isCancelled() { return cancelled.get(); }
     protected AtomicBoolean cancelled = new AtomicBoolean(false);
     public boolean highPriority = false;
 
     ChunkTask(RenderSection renderSection, Vector3d cameraPos) {
         this.section = renderSection;
-        this.cameraPos = cameraPos;
+        this.adaptive = taskDispatcher != null && taskDispatcher.isAdaptive();
+        this.cameraPos = adaptive ? new Vector3d(cameraPos) : cameraPos;
+        this.originX = adaptive ? renderSection.xOffset() : 0;
+        this.originY = adaptive ? renderSection.yOffset() : 0;
+        this.originZ = adaptive ? renderSection.zOffset() : 0;
     }
 
     public abstract String name();

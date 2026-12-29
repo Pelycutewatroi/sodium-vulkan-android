@@ -13,6 +13,7 @@ import net.vulkanmod.render.chunk.build.task.TaskDispatcher;
 import net.vulkanmod.render.chunk.build.task.BuildTask;
 import net.vulkanmod.render.chunk.build.task.ChunkTask;
 import net.vulkanmod.render.chunk.build.task.CompiledSection;
+import net.vulkanmod.render.chunk.build.task.CompileResult;
 import net.vulkanmod.render.chunk.build.task.SortTransparencyTask;
 import net.vulkanmod.render.chunk.cull.QuadFacing;
 import net.vulkanmod.render.chunk.graph.GraphDirections;
@@ -199,6 +200,13 @@ public class RenderSection {
     private void removeAdjDir(RenderSection adjacent, int direction) {
         this.adjDirs &= (byte) ~(1 << direction);
         adjacent.adjDirs &= (byte) ~(1 << Util.getOppositeDirIdx((byte) direction));
+    }
+
+    /** Render-thread check against task replacement, dirty edits and section slot reuse. */
+    public boolean acceptsResult(CompileResult result) {
+        if (result.originTask == null || result.originTask.isCancelled()) return false;
+        if (result.fullUpdate) return result.originTask == compileStatus.buildTask && !this.dirty;
+        return result.originTask == compileStatus.sortTask && result.sortSource == compileStatus.compiledSection;
     }
 
     public boolean resortTransparency(TaskDispatcher taskDispatcher, Vector3d cameraPos) {
