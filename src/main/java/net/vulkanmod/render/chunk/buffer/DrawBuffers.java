@@ -2,6 +2,7 @@ package net.vulkanmod.render.chunk.buffer;
 
 import net.minecraft.util.Mth;
 import net.vulkanmod.Initializer;
+import net.vulkanmod.render.shader.PipelineConfigs;
 import net.vulkanmod.render.shader.PipelineManager;
 import net.vulkanmod.render.chunk.ChunkAreaManager;
 import net.vulkanmod.render.chunk.RenderSection;
@@ -46,7 +47,7 @@ public class DrawBuffers {
     AreaBuffer indexBuffer;
     private final EnumMap<TerrainRenderType, AreaBuffer> vertexBuffers = new EnumMap<>(TerrainRenderType.class);
 
-    private final UniformBuffer sectionDataBuffer = new UniformBuffer(ChunkAreaManager.AREA_SIZE * 2 * 4, MemoryTypes.HOST_MEM);
+    private final UniformBuffer sectionDataBuffer = new UniformBuffer(PipelineConfigs.SECTION_DATA_BYTES, MemoryTypes.HOST_MEM);
 
     final long drawParamsPtr;
     final int[] sectionIndices = new int[512];
@@ -158,9 +159,10 @@ public class DrawBuffers {
     }
 
     private void updateUniformData(RenderSection section) {
-        int encodedOffset = encodeSectionOffset(section.xOffset(), section.yOffset(), section.zOffset());
-        int ptrOffset = section.inAreaIndex * 4;
-        MemoryUtil.memPutInt(sectionDataBuffer.getPointer() + ptrOffset, encodedOffset);
+        long ptr = sectionDataBuffer.getPointer() + section.inAreaIndex * PipelineConfigs.SECTION_STRIDE;
+        MemoryUtil.memPutFloat(ptr, section.xOffset() & 127);
+        MemoryUtil.memPutFloat(ptr + 4, (section.yOffset() - this.minHeight) & 127);
+        MemoryUtil.memPutFloat(ptr + 8, section.zOffset() & 127);
 
         if (section.getCompiledSection() == CompiledSection.UNCOMPILED) {
             long buildTime = System.currentTimeMillis();
@@ -174,13 +176,13 @@ public class DrawBuffers {
 
     private void updateFadeUniform(long currentTime, int fadeTimeMs, float fadeTimeInv) {
         if (this.lastFadeUpdate < this.latestBuildTime + fadeTimeMs) {
-            int ptrOffset = 512 * 4;
-            for (int i = 0; i < 512; i++) {
+            int ptrOffset = 3 * Float.BYTES;
+            for (int i = 0; i < ChunkAreaManager.AREA_SIZE; i++) {
                 long delta = currentTime - this.buildTimes[i];
                 float fade = fadeTimeMs > 0 ? Mth.clamp(delta * fadeTimeInv, 0.0f, 1.0f) : 1.0f;
 
                 MemoryUtil.memPutFloat(sectionDataBuffer.getPointer() + ptrOffset, fade);
-                ptrOffset += 4;
+                ptrOffset += PipelineConfigs.SECTION_STRIDE;
             }
 
             this.lastFadeUpdate = currentTime;
@@ -206,13 +208,6 @@ public class DrawBuffers {
 
     private boolean hasRenderType(TerrainRenderType r) {
         return this.vertexBuffers.containsKey(r);
-    }
-
-    private int encodeSectionOffset(int xOffset, int yOffset, int zOffset) {
-        final int xOffset1 = (xOffset & 127);
-        final int zOffset1 = (zOffset & 127);
-        final int yOffset1 = (yOffset - this.minHeight & 127);
-        return yOffset1 << 16 | zOffset1 << 8 | xOffset1;
     }
 
     private void updateChunkAreaOrigin(VkCommandBuffer commandBuffer, Pipeline pipeline, double camX, double camY, double camZ, MemoryStack stack) {

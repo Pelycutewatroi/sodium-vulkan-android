@@ -1,5 +1,6 @@
 package net.vulkanmod.render.shader;
 
+import net.vulkanmod.render.chunk.ChunkAreaManager;
 import net.vulkanmod.vulkan.shader.PipelineConfig;
 import net.vulkanmod.vulkan.shader.SpirvCompiler;
 
@@ -26,8 +27,12 @@ public class PipelineConfigs {
                                                                   .addUniform("int", "UseRgss")
                                                                   .build();
 
+    // std140 vec4 per section: area-relative x, y, z and fade.
+    public static final int SECTION_STRIDE = 4 * Float.BYTES;
+    public static final int SECTION_DATA_BYTES = ChunkAreaManager.AREA_SIZE * SECTION_STRIDE;
+
     public static final PipelineConfig.UB TERRAIN_UB2 = PipelineConfig.UB.builder("SectionData", 2, VK_SHADER_STAGE_VERTEX_BIT)
-                                                    .setSize(4096)
+                                                    .setSize(SECTION_DATA_BYTES)
                                                     .build();
 
     public static final PipelineConfig.UB TERRAIN_PC = PipelineConfig.UB.builder(0, VK_SHADER_STAGE_VERTEX_BIT) // Binding ignored
