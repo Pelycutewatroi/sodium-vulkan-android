@@ -382,6 +382,10 @@ public abstract class Options {
                                 () -> config.directOpaqueRuns)
                                 .setTooltip(v -> Component.translatable("vulkanmod.options.directOpaqueRuns.tooltip"))
                                 .setImpact(PerformanceImpact.LOW),
+                        new SwitchOption(Component.translatable("vulkanmod.options.fastTerrainSampling"),
+                                v -> config.fastTerrainSampling = v,
+                                () -> config.fastTerrainSampling)
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.fastTerrainSampling.tooltip")),
                         new SwitchOption(Component.translatable("vulkanmod.options.lazyIndirectBuffers"),
                                 v -> config.lazyIndirectBuffers = v,
                                 () -> config.lazyIndirectBuffers)

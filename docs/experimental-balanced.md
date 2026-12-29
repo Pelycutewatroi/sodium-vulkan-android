@@ -2,6 +2,7 @@
 
 Baseline: `fa1e3171ff815dce4aee56a83d1957e1b044b2a5`.
 This branch is an experimental candidate. It is not a validated final release.
+The separate default-OFF math integration in this draft is documented in [experimental-balanced-math.md](experimental-balanced-math.md); its GPU performance and Minecraft validation remain pending.
 
 ## Independent controls
 

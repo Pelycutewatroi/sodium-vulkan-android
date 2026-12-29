@@ -33,6 +33,7 @@ public class Config {
     public boolean compactTranslucentSort = false;
     public boolean lazyIndirectBuffers = false;
     public boolean directOpaqueRuns = false;
+    public boolean fastTerrainSampling = false;
 
     public void write() {
         if (!Files.exists(CONFIG_PATH.getParent())) {
