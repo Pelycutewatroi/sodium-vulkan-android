@@ -290,7 +290,12 @@ public class RenderSection {
         return zOffset;
     }
 
+    private net.vulkanmod.render.chunk.lod.PeripheralLod.Detail peripheralDetail;
+    public net.vulkanmod.render.chunk.lod.PeripheralLod.Detail getPeripheralDetail() { return peripheralDetail; }
+    public void setPeripheralDetail(net.vulkanmod.render.chunk.lod.PeripheralLod.Detail detail) { peripheralDetail = detail; }
+
     public void resetDrawParameters(TerrainRenderType renderType) {
+        if (renderType == TerrainRenderType.CUTOUT) peripheralDetail = null;
         for (int i = 0; i < QuadFacing.COUNT; ++i) {
             DrawBuffers drawBuffers = this.chunkArea.getDrawBuffers();
             long ptr = DrawParametersBuffer.getParamsPtr(drawBuffers.getDrawParamsPtr(), this.inAreaIndex, renderType.ordinal(), i);
@@ -374,6 +379,7 @@ public class RenderSection {
     }
 
     private void reset() {
+        peripheralDetail = null;
         this.cancelTasks();
         this.compileStatus.compiledSection = CompiledSection.UNCOMPILED;
         this.dirty = true;

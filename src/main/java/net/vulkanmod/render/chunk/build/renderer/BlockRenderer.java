@@ -36,6 +36,8 @@ public class BlockRenderer extends AbstractBlockRenderContext {
     final boolean backFaceCulling = Initializer.CONFIG.backFaceCulling;
 
     private TerrainRenderType renderType;
+    private boolean peripheralPlant;
+    private final int peripheralAssets = net.vulkanmod.render.chunk.lod.PeripheralLodAssets.supported();
 
     public void setResources(BuilderResources resources) {
         this.resources = resources;
@@ -52,6 +54,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         this.pos = pos;
         this.blockPos = blockPos;
         this.blockState = blockState;
+        this.peripheralPlant = false;
         this.random.setSeed(blockState.getSeed(blockPos));
 
         TerrainRenderType renderType = TerrainRenderType.get(ItemBlockRenderTypes.getChunkRenderType(blockState));
@@ -61,6 +64,13 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         this.terrainBuilder.setBlockAttributes(blockState);
 
         BlockStateModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(blockState);
+
+        this.peripheralPlant = peripheralAssets != 0 &&
+            model.getClass() == net.minecraft.client.renderer.block.model.multipart.MultiPartModel.class &&
+            (((peripheralAssets & net.vulkanmod.render.chunk.lod.PeripheralLodAssets.PINK) != 0
+                && blockState.is(net.minecraft.world.level.block.Blocks.PINK_PETALS))
+            || ((peripheralAssets & net.vulkanmod.render.chunk.lod.PeripheralLodAssets.WILD) != 0
+                && blockState.is(net.minecraft.world.level.block.Blocks.WILDFLOWERS)));
 
         BlockAndTintGetter renderRegion = this.renderRegion;
         Vec3 offset = blockState.getOffset(blockPos);
@@ -88,7 +98,8 @@ public class BlockRenderer extends AbstractBlockRenderContext {
 
         tintQuad(quad);
         shadeQuad(quad, lightPipeline, emissive, vanillaShade);
-        bufferQuad(terrainBuilder, this.pos, quad, this.quadLightData);
+        bufferQuad(terrainBuilder, this.pos, quad, this.quadLightData,
+                peripheralPlant && !emissive && (quad.renderLayer() == null || quad.renderLayer() == ChunkSectionLayer.CUTOUT));
     }
 
     private TerrainBuilder getBufferBuilder(ChunkSectionLayer layer) {
@@ -104,14 +115,38 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         }
     }
 
+    private static boolean microFace(ModelQuadView quad) {
+        float x0=Float.POSITIVE_INFINITY,y0=x0,z0=x0,x1=-x0,y1=-x0,z1=-x0;
+        for(int i=0;i<4;i++){
+            float x=quad.getX(i),y=quad.getY(i),z=quad.getZ(i);
+            x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+            x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
+        }
+        return net.vulkanmod.render.chunk.lod.PeripheralLod.isMicroFace(x0,y0,z0,x1,y1,z1);
+    }
+
     public void bufferQuad(TerrainBuilder terrainBuilder, Vector3f pos, ModelQuadView quad, QuadLightData quadLightData) {
+        bufferQuad(terrainBuilder,pos,quad,quadLightData,false);
+    }
+
+    private void bufferQuad(TerrainBuilder terrainBuilder, Vector3f pos, ModelQuadView quad, QuadLightData quadLightData, boolean allowDetail) {
         QuadFacing quadFacing = quad.getQuadFacing();
 
         if (renderType == TerrainRenderType.TRANSLUCENT || !this.backFaceCulling) {
             quadFacing = QuadFacing.UNDEFINED;
         }
 
-        TerrainBufferBuilder bufferBuilder = terrainBuilder.getBufferBuilder(quadFacing.ordinal());
+        boolean detail = allowDetail && renderType == TerrainRenderType.CUTOUT
+            && quadFacing == QuadFacing.UNDEFINED
+            && terrainBuilder == this.terrainBuilder
+            && net.vulkanmod.render.shader.PipelineManager.terrainVertexFormat
+                == net.vulkanmod.render.vertex.CustomVertexFormat.COMPRESSED_TERRAIN
+            && terrainBuilder.getClass() == TerrainBuilder.class
+            && terrainBuilder.canCollectPeripheralDetail()
+            && microFace(quad);
+        TerrainBufferBuilder bufferBuilder = detail ? terrainBuilder.peripheralDetailBuffer()
+                : terrainBuilder.getBufferBuilder(quadFacing.ordinal());
+        long detailPtr = detail ? bufferBuilder.getNextElementByte() : 0;
 
         int packedNormal = quad.getNormal();
 
@@ -140,6 +175,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
 
             idx = (idx + 1) & 0b11;
         }
+        if (detail) terrainBuilder.recordPeripheralQuad(bufferBuilder.getPtr() + detailPtr);
 
     }
 

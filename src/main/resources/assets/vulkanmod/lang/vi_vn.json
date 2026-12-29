@@ -3,5 +3,13 @@
   "vulkanmod.options.indexedMeshAllocator": "Bộ cấp phát mesh có chỉ mục",
   "vulkanmod.options.indexedMeshAllocator.tooltip": "Giảm chi phí CPU khi tìm vùng nhớ trống trong buffer mesh bị phân mảnh. Giữ nguyên thứ tự cấp phát và hình học. Arena nhỏ dùng cách cũ. Nhấn Áp dụng để tự nạp lại địa hình, không cần khởi động lại game.",
   "vulkanmod.options.compactTranslucentSort": "Sắp xếp mặt trong suốt gọn nhẹ",
-  "vulkanmod.options.compactTranslucentSort.tooltip": "Lưu tâm quad trong suốt bằng mảng gọn nhẹ và tái sử dụng bộ nhớ tạm có giới hạn của worker. Giữ nguyên thứ tự index. Nhấn Áp dụng để tự nạp lại địa hình, không cần khởi động lại game."
+  "vulkanmod.options.compactTranslucentSort.tooltip": "Lưu tâm quad trong suốt bằng mảng gọn nhẹ và tái sử dụng bộ nhớ tạm có giới hạn của worker. Giữ nguyên thứ tự index. Nhấn Áp dụng để tự nạp lại địa hình, không cần khởi động lại game.",
+  "vulkanmod.options.peripheralLod": "LOD chi tiết nhỏ ngoại vi",
+  "vulkanmod.options.peripheralLod.0": "Tắt",
+  "vulkanmod.options.peripheralLod.1": "Nhẹ",
+  "vulkanmod.options.peripheralLod.2": "Vừa",
+  "vulkanmod.options.peripheralLod.3": "Mạnh",
+  "vulkanmod.options.peripheralLod.tooltip": "Thử nghiệm: bỏ thân hoa cực nhỏ ở ngoại vi khi kích thước và độ phủ trên màn hình đủ nhỏ. Zoom hoặc lia nhanh khôi phục toàn bộ hình học. Bật/tắt nạp lại địa hình; đổi mức và bán kính không cần nạp lại.",
+  "vulkanmod.options.peripheralLodRadius": "Bán kính vùng bảo vệ",
+  "vulkanmod.options.peripheralLodRadius.tooltip": "Bán kính vùng trung tâm đầy đủ chi tiết, tính theo nửa chiều cao màn hình."
 }

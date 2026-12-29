@@ -376,7 +376,16 @@ public abstract class Options {
                                 v -> config.compactTranslucentSort = v,
                                 () -> config.compactTranslucentSort)
                                 .setTooltip(v -> Component.translatable("vulkanmod.options.compactTranslucentSort.tooltip"))
-                                .setImpact(PerformanceImpact.MEDIUM)
+                                .setImpact(PerformanceImpact.MEDIUM),
+                        new CyclingOption<>(Component.translatable("vulkanmod.options.peripheralLod"),
+                                new Integer[]{0, 1, 2, 3}, v -> config.peripheralLod = v, () -> Math.max(0, Math.min(3, config.peripheralLod)))
+                                .setTranslator(v -> Component.translatable("vulkanmod.options.peripheralLod." + v))
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.peripheralLod.tooltip"))
+                                .setImpact(PerformanceImpact.MEDIUM),
+                        new RangeOption(Component.translatable("vulkanmod.options.peripheralLodRadius"),
+                                25, 90, 5, v -> config.peripheralLodRadius = v, () -> Math.max(25, Math.min(90, config.peripheralLodRadius)))
+                                .setTranslator(v -> Component.literal(v + "%"))
+                                .setTooltip(v -> Component.translatable("vulkanmod.options.peripheralLodRadius.tooltip"))
                 }),
                 new OptionBlock("", new Option<?>[]{
                         new CyclingOption<>(Component.translatable("vulkanmod.options.advCulling"),

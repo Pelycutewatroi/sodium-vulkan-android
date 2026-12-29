@@ -64,6 +64,15 @@ public class TerrainBufferBuilder implements VertexConsumer {
         this.endVertex();
     }
 
+    void append(TerrainBufferBuilder other) {
+        if (this.vertexSize != other.vertexSize) throw new IllegalArgumentException("vertex stride");
+        int bytes = other.nextElementByte;
+        ensureCapacity(bytes);
+        MemoryUtil.memCopy(other.bufferPtr, this.bufferPtr + this.nextElementByte, bytes);
+        this.nextElementByte += bytes;
+        this.vertices += other.vertices;
+    }
+
     public void end() {
     }
 

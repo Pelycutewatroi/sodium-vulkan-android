@@ -104,6 +104,8 @@ public class WorldRenderer {
     private boolean graphNeedsUpdate;
     private boolean activeIndexedMeshAllocator;
     private boolean activeCompactTranslucentSort;
+    private boolean activePeripheralLod;
+    private final net.vulkanmod.render.chunk.lod.PeripheralLod peripheralLod = new net.vulkanmod.render.chunk.lod.PeripheralLod();
 
     private final Set<BlockEntity> globalBlockEntities = Sets.newHashSet();
 
@@ -174,7 +176,8 @@ public class WorldRenderer {
         // Rebuild a single terrain generation at the render-thread boundary.
         if (this.minecraft.options.getEffectiveRenderDistance() != this.renderDistance
                 || this.activeIndexedMeshAllocator != Initializer.CONFIG.indexedMeshAllocator
-                || this.activeCompactTranslucentSort != Initializer.CONFIG.compactTranslucentSort) {
+                || this.activeCompactTranslucentSort != Initializer.CONFIG.compactTranslucentSort
+                || this.activePeripheralLod != (Initializer.CONFIG.peripheralLod > 0)) {
             this.allChanged();
         }
 
@@ -280,9 +283,13 @@ public class WorldRenderer {
 
             this.sectionGrid = new SectionGrid(this.level, this.renderDistance);
             this.sectionGraph = new SectionGraph(this.level, this.sectionGrid, this.taskDispatcher);
+            net.vulkanmod.render.chunk.lod.PeripheralLodAssets.refresh(
+                    minecraft.getResourceManager(), Initializer.CONFIG.peripheralLod > 0);
             this.taskDispatcher.createThreads(Initializer.CONFIG.builderThreads);
             this.activeIndexedMeshAllocator = Initializer.CONFIG.indexedMeshAllocator;
             this.activeCompactTranslucentSort = Initializer.CONFIG.compactTranslucentSort;
+            this.activePeripheralLod = Initializer.CONFIG.peripheralLod > 0;
+            this.peripheralLod.reset();
             // Reposition from the actual camera, including spectator/freecam.
             this.lastCameraSectionX = Integer.MIN_VALUE;
             this.lastCameraSectionY = Integer.MIN_VALUE;
@@ -343,6 +350,11 @@ public class WorldRenderer {
 
         final boolean isTranslucent = renderType == TerrainRenderType.TRANSLUCENT;
         final boolean indirectDraw = Initializer.CONFIG.indirectDraw;
+        if (renderType == TerrainRenderType.CUTOUT) {
+            peripheralLod.begin(modelView, projection, minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight(),
+                minecraft.options.fov().get(), Initializer.CONFIG.peripheralLod,
+                Initializer.CONFIG.peripheralLodRadius, System.nanoTime(), camX, camY, camZ);
+        }
 
         if (!isTranslucent) {
             GlStateManager._disableBlend();
@@ -369,6 +381,10 @@ public class WorldRenderer {
         Renderer renderer = Renderer.getInstance();
         GraphicsPipeline pipeline = PipelineManager.getTerrainShader(renderType);
         renderer.bindGraphicsPipeline(pipeline);
+        final var lod = renderType == TerrainRenderType.CUTOUT &&
+            pipeline == PipelineManager.getTerrainDirectShader(null) &&
+            PipelineManager.getTerrainVertexFormat() == net.vulkanmod.render.vertex.CustomVertexFormat.COMPRESSED_TERRAIN
+            ? peripheralLod : null;
 
         TextureManager textureManager = Minecraft.getInstance().getTextureManager();
         AbstractTexture atlasTexture = textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS);
@@ -425,10 +441,10 @@ public class WorldRenderer {
                     renderer.uploadAndBindUBOs(pipeline);
 
                     if (indirectDraw) {
-                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers[currentFrame], queue, renderType);
+                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers[currentFrame], queue, renderType, lod);
                     }
                     else {
-                        drawBuffers.buildDrawBatchesDirect(cameraPos, queue, renderType);
+                        drawBuffers.buildDrawBatchesDirect(cameraPos, queue, renderType, lod);
                     }
                 }
             }

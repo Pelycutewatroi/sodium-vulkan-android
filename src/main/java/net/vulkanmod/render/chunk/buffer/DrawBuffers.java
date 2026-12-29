@@ -8,6 +8,7 @@ import net.vulkanmod.render.chunk.RenderSection;
 import net.vulkanmod.render.chunk.build.UploadBuffer;
 import net.vulkanmod.render.chunk.build.task.CompiledSection;
 import net.vulkanmod.render.chunk.cull.QuadFacing;
+import net.vulkanmod.render.chunk.lod.PeripheralLod;
 import net.vulkanmod.render.chunk.util.StaticQueue;
 import net.vulkanmod.render.vertex.CustomVertexFormat;
 import net.vulkanmod.render.vertex.TerrainRenderType;
@@ -51,6 +52,7 @@ public class DrawBuffers {
     final long drawParamsPtr;
     final int[] sectionIndices = new int[512];
     final int[] masks = new int[512];
+    private final int[] peripheralOmissions = new int[512];
 
     final long[] buildTimes = new long[512];
     long latestBuildTime = 0;
@@ -84,6 +86,14 @@ public class DrawBuffers {
             return;
         }
 
+        if (renderType == TerrainRenderType.CUTOUT) {
+            // Metadata belongs to this exact uploaded mesh, not the grid slot.
+            var detail = buffer.autoIndices ? buffer.peripheralDetail : null;
+            var vertices = vertexBuffers[UNDEFINED_FACING_IDX];
+            if (detail != null && (vertices == null || detail.quads * 4L * vertexSize > vertices.remaining()))
+                detail = null;
+            section.setPeripheralDetail(detail);
+        }
         int oldOffset = -1;
         int size = 0;
         for (int i = 0; i < QuadFacing.COUNT; i++) {
@@ -152,6 +162,9 @@ public class DrawBuffers {
             DrawParametersBuffer.setBaseInstance(paramPtr, baseInstance);
         }
 
+        if (buffer.autoIndices && size > 0) {
+            Renderer.getDrawer().getQuadsIndexBuffer().checkCapacity(size / vertexSize);
+        }
         updateUniformData(section);
 
         buffer.release();
@@ -229,7 +242,29 @@ public class DrawBuffers {
         vkCmdPushConstants(commandBuffer, pipeline.getLayout(), VK_SHADER_STAGE_VERTEX_BIT, 0, byteBuffer);
     }
 
+    private int omittedIndices(PeripheralLod lod, RenderSection section, int mask, long params) {
+        if (lod == null || !lod.active()) return 0;
+        var detail = section.getPeripheralDetail();
+        if (detail == null) return 0;
+        long facePtr = params + UNDEFINED_FACING_IDX * DrawParametersBuffer.STRIDE;
+        if (DrawParametersBuffer.getIndexCount(facePtr) < detail.quads * 6) return 0;
+        for (int i = UNDEFINED_FACING_IDX + 1; i < QuadFacing.COUNT; i++) {
+            if ((mask & (1 << i)) != 0 &&
+                DrawParametersBuffer.getIndexCount(params + i * DrawParametersBuffer.STRIDE) > 0) return 0;
+        }
+        // Match the shader's encoded section origin, including camera-relative float rounding.
+        int encoded = encodeSectionOffset(section.xOffset(), section.yOffset(), section.zOffset());
+        double x=(float)(origin.x+POS_OFFSET-lod.cameraX()) + (encoded & 127) - 4.0;
+        double y=(float)(origin.y+POS_OFFSET-lod.cameraY()) + ((encoded >>> 16) & 127) - 4.0;
+        double z=(float)(origin.z+POS_OFFSET-lod.cameraZ()) + ((encoded >>> 8) & 127) - 4.0;
+        return lod.omittedIndices(detail,x,y,z,false);
+    }
+
     public void buildDrawBatchesIndirect(Vector3d cameraPos, IndirectBuffer indirectBuffer, StaticQueue<RenderSection> queue, TerrainRenderType terrainRenderType) {
+        buildDrawBatchesIndirect(cameraPos,indirectBuffer,queue,terrainRenderType,null);
+    }
+
+    public void buildDrawBatchesIndirect(Vector3d cameraPos, IndirectBuffer indirectBuffer, StaticQueue<RenderSection> queue, TerrainRenderType terrainRenderType, PeripheralLod lod) {
         long bufferPtr = cmdBufferPtr;
 
         boolean isTranslucent = terrainRenderType == TerrainRenderType.TRANSLUCENT;
@@ -240,6 +275,7 @@ public class DrawBuffers {
         long drawParamsBasePtr = this.drawParamsPtr + (terrainRenderType.ordinal() * DrawParametersBuffer.SECTIONS * DrawParametersBuffer.FACINGS) * DrawParametersBuffer.STRIDE;
         final long facingsStride = DrawParametersBuffer.FACINGS * DrawParametersBuffer.STRIDE;
 
+        boolean useLod = lod != null && lod.active() && terrainRenderType == TerrainRenderType.CUTOUT;
         int count = 0;
         if (backFaceCulling) {
             for (var iterator = queue.iterator(isTranslucent); iterator.hasNext(); ) {
@@ -247,6 +283,7 @@ public class DrawBuffers {
 
                 sectionIndices[count] = section.inAreaIndex;
                 masks[count] = getMask(cameraPos, section);
+                if (useLod) peripheralOmissions[count] = omittedIndices(lod,section,masks[count],drawParamsBasePtr + section.inAreaIndex * facingsStride);
                 count++;
             }
 
@@ -291,7 +328,8 @@ public class DrawBuffers {
 
                     long drawParamsPtr = drawParamsBasePtr2;
 
-                    final int indexCount_i = DrawParametersBuffer.getIndexCount(drawParamsPtr);
+                    final int indexCount_i = DrawParametersBuffer.getIndexCount(drawParamsPtr)
+                        - (useLod && i == UNDEFINED_FACING_IDX ? peripheralOmissions[j] : 0);
                     final int firstIndex_i = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
                     final int vertexOffset_i = DrawParametersBuffer.getVertexOffset(drawParamsPtr);
                     final int baseInstance_i = DrawParametersBuffer.getBaseInstance(drawParamsPtr);
@@ -327,6 +365,8 @@ public class DrawBuffers {
                 final RenderSection section = iterator.next();
 
                 sectionIndices[count] = section.inAreaIndex;
+                if (useLod) peripheralOmissions[count] = omittedIndices(lod,section,1 << UNDEFINED_FACING_IDX,
+                        drawParamsBasePtr + section.inAreaIndex * facingsStride);
                 count++;
             }
 
@@ -339,7 +379,8 @@ public class DrawBuffers {
 
                 long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride);
 
-                final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr);
+                final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr)
+                    - (useLod ? peripheralOmissions[i] : 0);
                 final int firstIndex = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
                 final int vertexOffset = DrawParametersBuffer.getVertexOffset(drawParamsPtr);
                 final int baseInstance = DrawParametersBuffer.getBaseInstance(drawParamsPtr);
@@ -370,6 +411,10 @@ public class DrawBuffers {
     }
 
     public void buildDrawBatchesDirect(Vector3d cameraPos, StaticQueue<RenderSection> queue, TerrainRenderType terrainRenderType) {
+        buildDrawBatchesDirect(cameraPos,queue,terrainRenderType,null);
+    }
+
+    public void buildDrawBatchesDirect(Vector3d cameraPos, StaticQueue<RenderSection> queue, TerrainRenderType terrainRenderType, PeripheralLod lod) {
         boolean isTranslucent = terrainRenderType == TerrainRenderType.TRANSLUCENT;
         boolean backFaceCulling = Initializer.CONFIG.backFaceCulling && !isTranslucent;
 
@@ -378,6 +423,7 @@ public class DrawBuffers {
         long drawParamsBasePtr = this.drawParamsPtr + (terrainRenderType.ordinal() * DrawParametersBuffer.SECTIONS * DrawParametersBuffer.FACINGS) * DrawParametersBuffer.STRIDE;
         final long facingsStride = DrawParametersBuffer.FACINGS * DrawParametersBuffer.STRIDE;
 
+        boolean useLod = lod != null && lod.active() && terrainRenderType == TerrainRenderType.CUTOUT;
         int count = 0;
         if (backFaceCulling) {
             for (var iterator = queue.iterator(isTranslucent); iterator.hasNext(); ) {
@@ -385,6 +431,7 @@ public class DrawBuffers {
 
                 sectionIndices[count] = section.inAreaIndex;
                 masks[count] = getMask(cameraPos, section);
+                if (useLod) peripheralOmissions[count] = omittedIndices(lod,section,masks[count],drawParamsBasePtr + section.inAreaIndex * facingsStride);
                 count++;
             }
 
@@ -420,7 +467,8 @@ public class DrawBuffers {
 
                     long drawParamsPtr = drawParamsBasePtr2;
 
-                    final int indexCount_i = DrawParametersBuffer.getIndexCount(drawParamsPtr);
+                    final int indexCount_i = DrawParametersBuffer.getIndexCount(drawParamsPtr)
+                        - (useLod && i == UNDEFINED_FACING_IDX ? peripheralOmissions[j] : 0);
                     final int firstIndex_i = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
                     final int vertexOffset_i = DrawParametersBuffer.getVertexOffset(drawParamsPtr);
                     final int baseInstance_i = DrawParametersBuffer.getBaseInstance(drawParamsPtr);
@@ -452,6 +500,8 @@ public class DrawBuffers {
                 final RenderSection section = iterator.next();
 
                 sectionIndices[count] = section.inAreaIndex;
+                if (useLod) peripheralOmissions[count] = omittedIndices(lod,section,1 << UNDEFINED_FACING_IDX,
+                        drawParamsBasePtr - facingOffset + section.inAreaIndex * facingsStride);
                 count++;
             }
 
@@ -460,7 +510,8 @@ public class DrawBuffers {
 
                 long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride);
 
-                final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr);
+                final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr)
+                    - (useLod ? peripheralOmissions[i] : 0);
                 final int firstIndex = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
                 final int vertexOffset = DrawParametersBuffer.getVertexOffset(drawParamsPtr);
                 final int baseInstance = DrawParametersBuffer.getBaseInstance(drawParamsPtr);

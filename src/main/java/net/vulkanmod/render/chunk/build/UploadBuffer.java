@@ -12,6 +12,7 @@ public class UploadBuffer {
     public final int indexCount;
     public final boolean autoIndices;
     public final boolean indexOnly;
+    public final net.vulkanmod.render.chunk.lod.PeripheralLod.Detail peripheralDetail;
     private final ByteBuffer[] vertexBuffers;
     private final ByteBuffer indexBuffer;
 
@@ -19,6 +20,7 @@ public class UploadBuffer {
         this.indexCount = drawState.indexCount();
         this.autoIndices = drawState.sequentialIndex();
         this.indexOnly = drawState.indexOnly();
+        this.peripheralDetail = indexOnly ? null : terrainBuilder.getPeripheralDetail();
 
         if (!this.indexOnly) {
             this.vertexBuffers = new ByteBuffer[QuadFacing.COUNT];
@@ -52,6 +54,7 @@ public class UploadBuffer {
         this.indexCount = indexCount;
         this.autoIndices = true;
         this.indexOnly = false;
+        this.peripheralDetail = null;
         this.vertexBuffers = vertexBuffers;
         this.indexBuffer = null;
     }

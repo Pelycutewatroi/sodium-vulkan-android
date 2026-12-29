@@ -21,6 +21,28 @@ public class TerrainBuilder {
     private final VertexFormat format;
 
     private boolean building;
+    private TerrainBufferBuilder peripheralDetailBuffer;
+    private net.vulkanmod.render.chunk.lod.PeripheralLod.Accumulator peripheralAccumulator;
+    private net.vulkanmod.render.chunk.lod.PeripheralLod.Detail peripheralDetail;
+    public boolean canCollectPeripheralDetail() {
+        return peripheralDetailBuffer == null || peripheralDetailBuffer.getVertices() + 4 <= net.vulkanmod.render.chunk.lod.PeripheralLod.MAX_DETAIL_VERTICES;
+    }
+    public TerrainBufferBuilder peripheralDetailBuffer() {
+        if (peripheralDetailBuffer == null) {
+            peripheralDetailBuffer = new TerrainBufferBuilder(1024, format.getVertexSize(), vertexBuilder);
+            peripheralAccumulator = new net.vulkanmod.render.chunk.lod.PeripheralLod.Accumulator();
+        }
+        return peripheralDetailBuffer;
+    }
+    public void recordPeripheralQuad(long ptr) { peripheralAccumulator.addCompressedQuad(ptr); }
+    public net.vulkanmod.render.chunk.lod.PeripheralLod.Detail getPeripheralDetail() { return peripheralDetail; }
+    public void finishPeripheralDetail() {
+        peripheralDetail = null;
+        if (peripheralDetailBuffer == null || peripheralDetailBuffer.getVertices() == 0) return;
+        TerrainBufferBuilder target = bufferBuilders[QuadFacing.UNDEFINED.ordinal()];
+        peripheralDetail = peripheralAccumulator.snapshot();
+        target.append(peripheralDetailBuffer);
+    }
 
     private final QuadSorter quadSorter = new QuadSorter();
 
@@ -153,6 +175,11 @@ public class TerrainBuilder {
 
     public void clear() {
         this.reset();
+        peripheralDetail = null;
+        if (peripheralDetailBuffer != null) {
+            peripheralDetailBuffer.clear();
+            peripheralAccumulator.clear();
+        }
 
         for (TerrainBufferBuilder bufferBuilder : this.bufferBuilders) {
             bufferBuilder.clear();
@@ -161,6 +188,7 @@ public class TerrainBuilder {
 
     public void free() {
         ALLOCATOR.free(this.indexBufferPtr);
+        if (peripheralDetailBuffer != null) peripheralDetailBuffer.free();
 
         for (TerrainBufferBuilder bufferBuilder : this.bufferBuilders) {
             bufferBuilder.free();

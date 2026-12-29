@@ -139,6 +139,7 @@ public class BuildTask extends ChunkTask {
         for (TerrainRenderType renderType : TerrainRenderType.VALUES) {
             TerrainBuilder builder = bufferBuilders.builder(renderType);
 
+            builder.finishPeripheralDetail();
             TerrainBuilder.DrawState drawState = builder.endDrawing();
 
             UploadBuffer uploadBuffer = new UploadBuffer(builder, drawState);

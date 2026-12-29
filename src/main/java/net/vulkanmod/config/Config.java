@@ -31,6 +31,8 @@ public class Config {
     public boolean textureAnimations = true;
     public boolean indexedMeshAllocator = false;
     public boolean compactTranslucentSort = false;
+    public int peripheralLod = 0;
+    public int peripheralLodRadius = 40;
 
     public void write() {
         if (!Files.exists(CONFIG_PATH.getParent())) {
