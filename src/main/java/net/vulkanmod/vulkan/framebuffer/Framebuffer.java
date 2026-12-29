@@ -126,6 +126,10 @@ public class Framebuffer {
     }
 
     public void beginRenderPass(VkCommandBuffer commandBuffer, RenderPass renderPass, MemoryStack stack) {
+        beginRenderPass(commandBuffer, renderPass, stack, false);
+    }
+
+    public void beginRenderPass(VkCommandBuffer commandBuffer, RenderPass renderPass, MemoryStack stack, boolean clearOnLoad) {
         renderPass.setFramebuffer(this);
 
         if (!DYNAMIC_RENDERING) {
@@ -133,7 +137,7 @@ public class Framebuffer {
             renderPass.beginRenderPass(commandBuffer, framebufferId, stack);
         }
         else {
-            renderPass.beginDynamicRendering(commandBuffer, stack);
+            renderPass.beginDynamicRendering(commandBuffer, stack, clearOnLoad);
         }
     }
 

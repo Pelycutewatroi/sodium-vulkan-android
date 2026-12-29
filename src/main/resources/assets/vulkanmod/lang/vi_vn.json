@@ -1,0 +1,5 @@
+{
+  "vulkanmod.options.experimental": "Tối ưu thử nghiệm",
+  "vulkanmod.options.maliRenderPassOptimization": "Tối ưu render pass Mali",
+  "vulkanmod.options.maliRenderPassOptimization.tooltip": "Thử nghiệm: gộp thao tác xóa toàn bộ màu và độ sâu đầu frame vào load attachment. Cần dynamic rendering; nếu không hỗ trợ sẽ dùng cách gốc. Áp dụng từ frame sau. Chưa xác minh trên Mali."
+}

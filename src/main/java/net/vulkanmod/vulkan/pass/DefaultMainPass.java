@@ -6,6 +6,7 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 import net.vulkanmod.render.engine.VkGpuDevice;
 import net.vulkanmod.render.engine.VkGpuTexture;
 import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.framebuffer.Framebuffer;
 import net.vulkanmod.vulkan.framebuffer.RenderPass;
 import net.vulkanmod.vulkan.framebuffer.SwapChain;
@@ -85,12 +86,27 @@ public class DefaultMainPass implements MainPass {
 
     @Override
     public void begin(VkCommandBuffer commandBuffer, MemoryStack stack) {
+        beginInternal(commandBuffer, stack, false);
+    }
+
+    @Override
+    public boolean tryBeginCleared(VkCommandBuffer commandBuffer, MemoryStack stack) {
+        Framebuffer framebuffer = this.mainFramebuffer;
+        if (!Vulkan.DYNAMIC_RENDERING || !Renderer.isRecording()
+                || Renderer.getInstance().getBoundFramebuffer() != null
+                || framebuffer.getColorAttachment() == null || framebuffer.getDepthAttachment() == null)
+            return false;
+        beginInternal(commandBuffer, stack, true);
+        return true;
+    }
+
+    private void beginInternal(VkCommandBuffer commandBuffer, MemoryStack stack, boolean clearOnLoad) {
         Framebuffer framebuffer = this.mainFramebuffer;
 
         VulkanImage colorAttachment = framebuffer.getColorAttachment();
         colorAttachment.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-        Renderer.getInstance().beginRenderPass(this.mainRenderPass, framebuffer);
+        Renderer.getInstance().beginRenderPass(this.mainRenderPass, framebuffer, clearOnLoad);
 
         Renderer.setViewport(0, 0, framebuffer.getWidth(), framebuffer.getHeight(), stack);
 

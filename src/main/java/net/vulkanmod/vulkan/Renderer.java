@@ -232,6 +232,15 @@ public class Renderer {
     }
 
     public void beginFrame() {
+        this.beginFrame(false);
+    }
+
+    /** Only runTick requests the original full attachment clear. */
+    public void beginFrameAndClear() {
+        if (!this.beginFrame(true)) clearAttachments(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+    }
+
+    private boolean beginFrame(boolean requestClear) {
         this.recursion++;
 
         if (swapChainUpdate && recursion <= 1) {
@@ -266,6 +275,7 @@ public class Renderer {
         currentCmdBuffer = mainCommandBuffers.get(currentFrame);
         vkResetCommandBuffer(currentCmdBuffer, 0);
 
+        boolean cleared;
         try (MemoryStack stack = stackPush()) {
             // Check is swapchain has images before acquiring
             if (swapChain.hasImages()) {
@@ -286,13 +296,18 @@ public class Renderer {
                 swapChain.setAcquired(true);
             }
 
-            this.beginMainRenderPass(stack);
+            cleared = this.beginMainRenderPass(stack, requestClear);
         }
 
         p.pop();
+        return cleared;
     }
 
     private void beginMainRenderPass(MemoryStack stack) {
+        this.beginMainRenderPass(stack, false);
+    }
+
+    private boolean beginMainRenderPass(MemoryStack stack, boolean requestClear) {
         VkCommandBufferBeginInfo beginInfo = VkCommandBufferBeginInfo.calloc(stack);
         beginInfo.sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
         beginInfo.flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
@@ -305,9 +320,12 @@ public class Renderer {
         }
 
         recordingCmds = true;
-        mainPass.begin(commandBuffer, stack);
+        boolean cleared = requestClear && Initializer.CONFIG.maliRenderPassOptimization
+                && mainPass.tryBeginCleared(commandBuffer, stack);
+        if (!cleared) mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
+        return cleared;
     }
 
     public void endFrame() {
@@ -502,6 +520,12 @@ public class Renderer {
     }
 
     public boolean beginRenderPass(RenderPass renderPass, Framebuffer framebuffer) {
+        return this.beginRenderPass(renderPass, framebuffer, false);
+    }
+
+    public boolean beginRenderPass(RenderPass renderPass, Framebuffer framebuffer, boolean clearOnLoad) {
+        if (clearOnLoad && (!Vulkan.DYNAMIC_RENDERING || !recordingCmds || this.boundFramebuffer != null))
+            throw new IllegalStateException("Frame-entry clear requires an unbound dynamic render pass");
         if (!recordingCmds) {
             this.beginFrame();
 
@@ -512,7 +536,7 @@ public class Renderer {
             this.endRenderPass(currentCmdBuffer);
 
             try (MemoryStack stack = stackPush()) {
-                framebuffer.beginRenderPass(currentCmdBuffer, renderPass, stack);
+                framebuffer.beginRenderPass(currentCmdBuffer, renderPass, stack, clearOnLoad);
             }
 
             this.boundFramebuffer = framebuffer;

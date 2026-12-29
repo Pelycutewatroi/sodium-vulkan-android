@@ -58,5 +58,8 @@
 
   "vulkanmod.options.textureAnimations": "Texture Animations",
 
-  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings"
+  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings",
+  "vulkanmod.options.experimental": "Experimental Optimizations",
+  "vulkanmod.options.maliRenderPassOptimization": "Mali Render Pass Optimization",
+  "vulkanmod.options.maliRenderPassOptimization.tooltip": "Experimental: combine the existing full frame-entry color/depth clear with attachment load. Dynamic rendering required; otherwise use original clear. Applies next frame. No change to attachment stores. Not yet validated on Mali."
 }

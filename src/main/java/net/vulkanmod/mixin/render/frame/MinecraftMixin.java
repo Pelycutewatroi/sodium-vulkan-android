@@ -22,9 +22,7 @@ public class MinecraftMixin {
     @Inject(method = "runTick", at = @At(value = "HEAD"))
     private void preFrameOps(boolean bl, CallbackInfo ci) {
 //        Renderer.getInstance().preInitFrame();
-        Renderer.getInstance().beginFrame();
-
-        Renderer.clearAttachments(GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        Renderer.getInstance().beginFrameAndClear();
     }
 
     @Redirect(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearColorAndDepthTextures(Lcom/mojang/blaze3d/textures/GpuTexture;ILcom/mojang/blaze3d/textures/GpuTexture;D)V"))

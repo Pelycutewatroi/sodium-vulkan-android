@@ -205,6 +205,10 @@ public class RenderPass {
     }
 
     public void beginDynamicRendering(VkCommandBuffer commandBuffer, MemoryStack stack) {
+        beginDynamicRendering(commandBuffer, stack, false);
+    }
+
+    public void beginDynamicRendering(VkCommandBuffer commandBuffer, MemoryStack stack, boolean clearOnLoad) {
         if (colorAttachmentInfo != null
             && framebuffer.getColorAttachment().getCurrentLayout() != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
         {
@@ -224,7 +228,7 @@ public class RenderPass {
 
         VkClearValue.Buffer clearValues = VkClearValue.malloc(2, stack);
         clearValues.get(0).color().float32(VRenderSystem.clearColor);
-        clearValues.get(1).depthStencil().set(1.0f, 0);
+        clearValues.get(1).depthStencil().set(clearOnLoad ? VRenderSystem.clearDepthValue : 1.0f, 0);
 
         VkRenderingInfo renderingInfo = VkRenderingInfo.calloc(stack);
         renderingInfo.sType(KHRDynamicRendering.VK_STRUCTURE_TYPE_RENDERING_INFO_KHR);
@@ -237,7 +241,7 @@ public class RenderPass {
             colorAttachment.sType(KHRDynamicRendering.VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR);
             colorAttachment.imageView(framebuffer.getColorAttachmentView());
             colorAttachment.imageLayout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-            colorAttachment.loadOp(colorAttachmentInfo.loadOp);
+            colorAttachment.loadOp(clearOnLoad ? VK_ATTACHMENT_LOAD_OP_CLEAR : colorAttachmentInfo.loadOp);
             colorAttachment.storeOp(colorAttachmentInfo.storeOp);
             colorAttachment.clearValue(clearValues.get(0));
 
@@ -250,7 +254,7 @@ public class RenderPass {
             depthAttachment.sType(KHRDynamicRendering.VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR);
             depthAttachment.imageView(framebuffer.getDepthImageView());
             depthAttachment.imageLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-            depthAttachment.loadOp(depthAttachmentInfo.loadOp);
+            depthAttachment.loadOp(clearOnLoad ? VK_ATTACHMENT_LOAD_OP_CLEAR : depthAttachmentInfo.loadOp);
             depthAttachment.storeOp(depthAttachmentInfo.storeOp);
             depthAttachment.clearValue(clearValues.get(1));
 

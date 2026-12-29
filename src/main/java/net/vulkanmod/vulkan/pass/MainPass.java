@@ -10,6 +10,9 @@ public interface MainPass {
 
     void begin(VkCommandBuffer commandBuffer, MemoryStack stack);
 
+    /** True only if the original full color/depth clear was recorded on load. */
+    default boolean tryBeginCleared(VkCommandBuffer commandBuffer, MemoryStack stack) { return false; }
+
     void end(VkCommandBuffer commandBuffer);
 
     void cleanUp();
