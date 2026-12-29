@@ -3,10 +3,13 @@ package net.vulkanmod.vulkan.memory.buffer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.memory.MemoryManager;
 import net.vulkanmod.vulkan.memory.MemoryType;
+import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 
+import static org.lwjgl.vulkan.VK10.VK_NULL_HANDLE;
 import static org.lwjgl.vulkan.VK10.VK_OBJECT_TYPE_BUFFER;
 
 public class Buffer {
@@ -32,20 +35,47 @@ public class Buffer {
     public void createBuffer(long bufferSize) {
         this.type.createBuffer(this, bufferSize);
 
-        if (this.name != null) {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                Vulkan.Debug.setDebugLabel(stack, VK_OBJECT_TYPE_BUFFER, this.id, this.name);
+        try {
+            if (this.name != null) {
+                try (MemoryStack stack = MemoryStack.stackPush()) {
+                    Vulkan.Debug.setDebugLabel(stack, VK_OBJECT_TYPE_BUFFER, this.id, this.name);
+                }
             }
-        }
 
-        if (this.type.mappable()) {
-            this.dataPtr = MemoryManager.getInstance().Map(this.allocation).get(0);
+            if (this.type.mappable()) {
+                PointerBuffer mapped = MemoryManager.getInstance().Map(this.allocation);
+                try {
+                    this.dataPtr = mapped.get(0);
+                } finally {
+                    MemoryUtil.memFree(mapped);
+                }
+            }
+        } catch (RuntimeException | Error failure) {
+            // No command can refer to this new allocation yet. Destroy it now so
+            // failed constructors do not strand a registered native allocation.
+            try {
+                MemoryManager.getInstance().freeBuffer(this);
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            clearBufferHandle();
+            throw failure;
         }
     }
 
     public void resizeBuffer(long newSize) {
         MemoryManager.getInstance().addToFreeable(this);
+        // The old handle is already owned by the deferred-free queue. A failed
+        // replacement must not leave it on this object for cleanup to queue twice.
+        clearBufferHandle();
         this.createBuffer(newSize);
+    }
+
+    private void clearBufferHandle() {
+        this.id = VK_NULL_HANDLE;
+        this.allocation = VK_NULL_HANDLE;
+        this.dataPtr = 0L;
+        this.bufferSize = 0L;
     }
 
     public void copyBuffer(ByteBuffer byteBuffer, int size) {

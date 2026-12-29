@@ -33,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.render.shader.PipelineManager;
 import net.vulkanmod.render.chunk.buffer.DrawBuffers;
+import net.vulkanmod.render.chunk.buffer.FrameIndirectBuffers;
 import net.vulkanmod.render.chunk.build.RenderRegionBuilder;
 import net.vulkanmod.render.chunk.build.task.TaskDispatcher;
 import net.vulkanmod.render.chunk.build.task.ChunkTask;
@@ -113,7 +114,7 @@ public class WorldRenderer {
     private double yTransparentOld;
     private double zTransparentOld;
 
-    IndirectBuffer[] indirectBuffers;
+    private final FrameIndirectBuffers<IndirectBuffer> indirectBuffers;
 
     private long terrainSampler;
 
@@ -136,24 +137,18 @@ public class WorldRenderer {
         this.taskDispatcher = new TaskDispatcher();
 
         ChunkTask.setTaskDispatcher(this.taskDispatcher);
-        allocateIndirectBuffers();
+        this.indirectBuffers = new FrameIndirectBuffers<>(Renderer.getFramesNum(), keepIndirectBuffers(),
+                () -> new IndirectBuffer(1000000, MemoryTypes.HOST_MEM), Buffer::scheduleFree);
         TerrainRenderType.updateMapping();
 
         Renderer.getInstance().addOnResizeCallback(() -> {
-            if (this.indirectBuffers.length != Renderer.getFramesNum())
-                allocateIndirectBuffers();
+            if (this.indirectBuffers.size() != Renderer.getFramesNum())
+                this.indirectBuffers.resize(Renderer.getFramesNum(), keepIndirectBuffers());
         });
     }
 
-    private void allocateIndirectBuffers() {
-        if (this.indirectBuffers != null)
-            Arrays.stream(this.indirectBuffers).forEach(Buffer::scheduleFree);
-
-        this.indirectBuffers = new IndirectBuffer[Renderer.getFramesNum()];
-
-        for (int i = 0; i < this.indirectBuffers.length; ++i) {
-            this.indirectBuffers[i] = new IndirectBuffer(1000000, MemoryTypes.HOST_MEM);
-        }
+    private static boolean keepIndirectBuffers() {
+        return !Initializer.CONFIG.lazyIndirectBuffers || Initializer.CONFIG.indirectDraw;
     }
 
     private void benchCallback() {
@@ -226,7 +221,8 @@ public class WorldRenderer {
             }
         }
 
-        this.indirectBuffers[Renderer.getCurrentFrame()].reset();
+        IndirectBuffer indirectBuffer = this.indirectBuffers.prepare(Renderer.getCurrentFrame(), keepIndirectBuffers());
+        if (indirectBuffer != null) indirectBuffer.reset();
 
         mcProfiler.pop();
         profiler.pop();
@@ -425,7 +421,7 @@ public class WorldRenderer {
                     renderer.uploadAndBindUBOs(pipeline);
 
                     if (indirectDraw) {
-                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers[currentFrame], queue, renderType);
+                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers.getOrCreate(currentFrame), queue, renderType);
                     }
                     else {
                         drawBuffers.buildDrawBatchesDirect(cameraPos, queue, renderType);
@@ -435,7 +431,8 @@ public class WorldRenderer {
         }
 
         if (renderType == TerrainRenderType.CUTOUT || renderType == TerrainRenderType.TRIPWIRE) {
-            indirectBuffers[currentFrame].submitUploads();
+            IndirectBuffer indirectBuffer = indirectBuffers.peek(currentFrame);
+            if (indirectBuffer != null) indirectBuffer.submitUploads();
 //            uniformBuffers.submitUploads();
         }
 
@@ -595,8 +592,7 @@ public class WorldRenderer {
     }
 
     public void cleanUp() {
-        if (indirectBuffers != null)
-            Arrays.stream(indirectBuffers).forEach(Buffer::scheduleFree);
+        indirectBuffers.releaseAll();
     }
 
     public static WorldRenderer getInstance() {

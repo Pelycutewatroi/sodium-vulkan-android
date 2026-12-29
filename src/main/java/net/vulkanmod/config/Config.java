@@ -31,6 +31,7 @@ public class Config {
     public boolean textureAnimations = true;
     public boolean indexedMeshAllocator = false;
     public boolean compactTranslucentSort = false;
+    public boolean lazyIndirectBuffers = false;
 
     public void write() {
         if (!Files.exists(CONFIG_PATH.getParent())) {
