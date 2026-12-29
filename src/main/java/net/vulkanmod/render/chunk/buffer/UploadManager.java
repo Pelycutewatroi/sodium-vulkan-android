@@ -28,18 +28,27 @@ public class UploadManager {
     Queue queue = DeviceManager.getTransferQueue();
     CommandPool.CommandBuffer commandBuffer;
 
+    private UploadRangeTracker ranges;
+    private boolean rangeMode;
     LongOpenHashSet dstBuffers = new LongOpenHashSet();
 
     public void submitUploads() {
         if (this.commandBuffer == null)
             return;
 
+        if (rangeMode) {
+            // Only terrain vertex/index buffers use this manager. On the shared queue,
+            // make the writes visible to subsequent vertex/index fetch and transfer reads.
+            transferDependency(this.commandBuffer.getHandle(), VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT);
+        }
         this.queue.submitCommands(this.commandBuffer);
 
         Synchronization.INSTANCE.addCommandBuffer(this.commandBuffer);
 
         this.commandBuffer = null;
         this.dstBuffers.clear();
+        if (ranges != null) ranges.clear();
     }
 
     public void recordUpload(Buffer buffer, long dstOffset, long bufferSize, ByteBuffer src) {
@@ -49,7 +58,10 @@ public class UploadManager {
         beginCommands();
         VkCommandBuffer commandBuffer = this.commandBuffer.getHandle();
 
-        if (!this.dstBuffers.add(buffer.getId())) {
+        if (rangeMode) {
+            if (ranges.beforeCopy(stagingBuffer.getId(), stagingBuffer.getOffset(), buffer.getId(), dstOffset, bufferSize))
+                transferDependency(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, TRANSFER_ACCESS);
+        } else if (!this.dstBuffers.add(buffer.getId())) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 VkMemoryBarrier.Buffer barrier = VkMemoryBarrier.calloc(1, stack);
                 barrier.sType$Default();
@@ -78,6 +90,12 @@ public class UploadManager {
         beginCommands();
 
         VkCommandBuffer commandBuffer = this.commandBuffer.getHandle();
+        if (rangeMode) {
+            if (ranges.beforeCopy(src.getId(), srcOffset, dst.getId(), dstOffset, size))
+                transferDependency(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, TRANSFER_ACCESS);
+            TransferQueue.uploadBufferCmd(commandBuffer, src.getId(), srcOffset, dst.getId(), dstOffset, size);
+            return;
+        }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkMemoryBarrier.Buffer barrier = VkMemoryBarrier.calloc(1, stack);
@@ -110,9 +128,34 @@ public class UploadManager {
         Synchronization.INSTANCE.waitFences();
     }
 
+    private static final int TRANSFER_ACCESS = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+
+    private static void transferDependency(VkCommandBuffer commandBuffer, int dstStages, int dstAccess) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkMemoryBarrier.Buffer barrier = VkMemoryBarrier.calloc(1, stack);
+            barrier.sType$Default();
+            barrier.srcAccessMask(TRANSFER_ACCESS);
+            barrier.dstAccessMask(dstAccess);
+            vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, dstStages, 0, barrier, null, null);
+        }
+    }
+
     private void beginCommands() {
-        if (this.commandBuffer == null)
+        if (this.commandBuffer == null) {
             this.commandBuffer = queue.beginCommands();
+            rangeMode = false;
+            if (net.vulkanmod.Initializer.CONFIG.optimizedPipelineBarriers) {
+                var families = Queue.getQueueFamilies();
+                rangeMode = families.graphicsFamily == families.transferFamily;
+            }
+            if (rangeMode) {
+                if (ranges == null) ranges = new UploadRangeTracker();
+                ranges.clear();
+                // Include previous transfer submissions on the same queue. Existing frame
+                // fences, semaphore waits and deferred-free rules remain unchanged.
+                transferDependency(this.commandBuffer.getHandle(), VK_PIPELINE_STAGE_TRANSFER_BIT, TRANSFER_ACCESS);
+            }
+        }
     }
 
 }

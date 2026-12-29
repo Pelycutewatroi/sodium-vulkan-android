@@ -1,0 +1,5 @@
+{
+  "vulkanmod.options.experimental": "Tối ưu thử nghiệm",
+  "vulkanmod.options.optimizedPipelineBarriers": "Tối ưu pipeline barrier",
+  "vulkanmod.options.optimizedPipelineBarriers.tooltip": "Thử nghiệm theo dõi vùng đọc/ghi khi upload. Cần chung queue family đồ họa và truyền dữ liệu; nếu không sẽ dùng đồng bộ gốc. Áp dụng từ lượt upload tiếp theo. Chưa xác minh trên Mali."
+}

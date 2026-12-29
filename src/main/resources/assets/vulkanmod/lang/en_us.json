@@ -58,5 +58,8 @@
 
   "vulkanmod.options.textureAnimations": "Texture Animations",
 
-  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings"
+  "vulkanmod.options.searchFieldPlaceholder": "Search Graphics Settings",
+  "vulkanmod.options.experimental": "Experimental Optimizations",
+  "vulkanmod.options.optimizedPipelineBarriers": "Optimized Pipeline Barriers",
+  "vulkanmod.options.optimizedPipelineBarriers.tooltip": "Experimental transfer range tracking. Requires shared graphics/transfer queue family; otherwise uses original synchronization. Applies at next upload batch. Not validated on Mali."
 }
